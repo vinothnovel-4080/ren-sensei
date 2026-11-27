@@ -44,7 +44,7 @@ existing anime characters, names, art, logos or music.
 
 ## Status
 - [x] Character design: Ren Sensei (`characters/ren_reference.png`)
-- [ ] Pose sheet (8 images)
-- [ ] Ren's voice
+- [ ] Pose sheet (8 images): 4 done (explain, point, smug, glasses), made with FLUX.1 Kontext via `tools/gen_pose.py`
+- [x] Ren's voice: Kokoro blend 60% am_puck + 40% am_fenrir, +2 semitones, speed 1.12 (`characters/ren_voice.json`, `tools/ren_voice.py`)
 - [ ] Episode 1 script, then a preview render
 - [ ] Decide where it posts (Puzzle Twister account or a new one)
