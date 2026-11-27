@@ -504,6 +504,89 @@ def draw_caption(d, cap, t, dur):
         y += 84
 
 
+# ---------------------------------------------------------------- Ren blocking (movement)
+# spot = (x centre, bottom y, scale, rotation deg)
+SPOTS = {
+    "C": (540, 1960, 1.0, 0), "R": (790, 1990, .82, -4), "L": (290, 1990, .82, 4),
+    "CU": (540, 2430, 1.62, 0), "CUL": (610, 2300, 1.42, -7), "CUR": (470, 2300, 1.42, 7),
+}
+# scene -> (spot, entrance, action while talking)
+BLOCKING = {
+    "hook": ("C", "dash", ""), "hook2": ("CU", "zoom", "lean"), "mass": ("R", "hop", ""),
+    "space": ("L", "hop", ""), "yes": ("C", "hop", "hops"), "no": ("CUL", "zoom", ""),
+    "states": ("C", "jump", ""), "solid": ("R", "hop", "wiggle"), "liquid": ("L", "hop", "sway"),
+    "gas": ("C", "hop", "zip"), "exam": ("CUR", "slide", ""), "save": ("C", "jump", "pulse"),
+    "next": ("C", "hop", "wave"),
+}
+ENTER = .42  # seconds an entrance takes
+
+
+def ren_state(ep, li, lt, dur):
+    """Ren's (x, bottom, scale, rot, squash) for line li at lt seconds into it."""
+    ln = ep["lines"][li]
+    spot, enter, act = BLOCKING.get(ln["scene"], ("C", "hop", ""))
+    if ln.get("move"): spot, enter, act = (ln["move"] + ["", "", ""])[:3]
+    x1, b1, s1, r1 = SPOTS[spot]
+    prev = BLOCKING.get(ep["lines"][li - 1]["scene"], ("C",))[0] if li else "C"
+    x0, b0, s0, r0 = SPOTS[prev]
+    q = clamp(lt / ENTER)
+    if enter == "dash":
+        x0, b0, s0, r0 = 1600, b1, s1, -15
+        p = ease_out(q)
+    elif enter == "jump":
+        x0, b0, s0, r0 = x1, 3000, s1, 0
+        p = ease_back(q)
+    elif enter == "slide":
+        x0, b0, s0, r0 = -500, b1, s1, 20
+        p = ease_out(q)
+    elif enter == "zoom":
+        p = ease_out(clamp(lt / .28))
+    else:  # hop
+        p = ease_out(q)
+    x = x0 + (x1 - x0) * p
+    b = b0 + (b1 - b0) * p
+    s = s0 + (s1 - s0) * p
+    r = r0 + (r1 - r0) * p
+    sq = 0.0
+    if enter == "hop" and q < 1:
+        b -= 170 * math.sin(math.pi * q)
+    if enter in ("hop", "jump") and ENTER <= lt < ENTER + .16:   # landing squash
+        sq = .08 * math.sin(math.pi * (lt - ENTER) / .16)
+    # actions while talking
+    if act == "hops":
+        for i in range(3):
+            h = (lt - (dur * (.04 + .27 * i) + .25)) / .3
+            if 0 <= h <= 1: b -= 95 * math.sin(math.pi * h)
+            if 1 < h <= 1.5: sq = max(sq, .06 * math.sin(math.pi * (h - 1) / .5))
+    elif act == "wiggle": r += 3.5 * math.sin(lt * 12)
+    elif act == "sway": x += 55 * math.sin(lt * 2.6); r += 4 * math.cos(lt * 2.6)
+    elif act == "zip" and lt > ENTER:
+        k = lt - ENTER
+        x += 190 * math.sin(k * 3.4); r += -8 * math.cos(k * 3.4); s *= .92
+    elif act == "pulse" and lt > ENTER: s *= 1 + .04 * math.sin(lt * 8)
+    elif act == "wave": r += 5 * math.sin(lt * 5)
+    elif act == "lean": r += 4 * math.sin(lt * 2); x += 25 * math.sin(lt * 1.5)
+    return x, b, s, r, sq
+
+
+def draw_ren(frame, img, st, sm, t, ghost=None):
+    x, b, s, r, sq = st
+    r += 1.3 * math.sin(t * 1.7)                     # idle sway
+    b += 6 * math.sin(t * 2.3) - 12 * sm             # breathing + talking bob
+    s *= 1 + .015 * sm
+    sx, sy = s * (1 + sq * .7), s * (1 - sq)
+    im = img.resize((max(1, int(img.width * sx)), max(1, int(img.height * sy))), Image.BILINEAR)
+    if abs(r) > .3:
+        im = im.rotate(r, resample=Image.BICUBIC, expand=True)
+    if ghost:
+        col, a = ghost
+        sil = Image.new("RGBA", im.size, (*col, 0))
+        sil.putalpha(im.getchannel("A").point(lambda v: int(v * a)))
+        im = sil
+    hgt = img.height * sy
+    frame.alpha_composite(im, (int(x - im.width / 2), int(b - hgt / 2 - im.height / 2)))
+
+
 def render(ep_path, out_mp4, stills=False):
     ep = json.load(open(ep_path, encoding="utf-8"))
     models = os.path.join(ROOT, "models")
@@ -519,7 +602,7 @@ def render(ep_path, out_mp4, stills=False):
         proc = subprocess.Popen([ff, "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS),
                                  "-i", "-", "-i", wav, "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p",
                                  "-c:a", "aac", "-b:a", "160k", "-shortest", "-movflags", "+faststart", out_mp4], stdin=subprocess.PIPE)
-    still_times = {1.0, 3.0} | {s + d * .85 for s, d in zip(starts, durs)}
+    still_times = {s + d * .85 for s, d in zip(starts, durs)} | {s + .14 for s in starts}
     still_frames = {int(x * FPS) for x in still_times}
     sm, prev_pose, pose_t = 0.0, None, 0.0
     for fi in range(nf):
@@ -543,17 +626,20 @@ def render(ep_path, out_mp4, stills=False):
         rrect(d, PANEL, 40, (255, 255, 255, 245), (*INK, 255), 6)
         scene(d, frame, ln["scene"], lt, dur, ep)
         # Ren
-        pose = ln["pose"]
-        if pose != prev_pose: prev_pose, pose_t = pose, t
-        imgs = poses[pose]
+        imgs = poses[ln["pose"]]
         talking = sm > .28 and lt < dur
         ren = imgs.get("open") if (talking and "open" in imgs and (fi // 3) % 2 == 0) else imgs["closed"]
-        k = 1 + .06 * (1 - ease_out(clamp((t - pose_t) / .22))) + .012 * sm
-        if abs(k - 1) > .002:
-            ren = ren.resize((int(ren.width * k), int(ren.height * k)), Image.BILINEAR)
-        rx = int(W / 2 - ren.width / 2 + (40 if pose == "explain" else 0))
-        ry = int(H - ren.height + 40 - 10 * sm + 4 * math.sin(t * 2))
-        frame.alpha_composite(ren, (rx, ry))
+        st = ren_state(ep, li, lt, dur)
+        # anime afterimages when he moves fast
+        trail = []
+        for k in (1, 2, 3):
+            pt = lt - .04 * k
+            if pt < 0: break
+            trail.append(ren_state(ep, li, pt, dur))
+        if trail and (abs(trail[0][0] - st[0]) + abs(trail[0][1] - st[1]) > 16 or abs(trail[0][2] - st[2]) > .025):
+            for k, gs in reversed(list(enumerate(trail))):
+                draw_ren(frame, ren, gs, sm, t, ghost=((90, 230, 255) if k % 2 == 0 else (255, 90, 200), .42 - .12 * k))
+        draw_ren(frame, ren, st, sm, t)
         draw_caption(d, ln["caption"], lt, dur)
         # FX
         if "flash" in fxs and lt < .2:
