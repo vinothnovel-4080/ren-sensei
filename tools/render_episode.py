@@ -1,0 +1,582 @@
+# Ren Sensei episode renderer: script JSON -> vertical 1080x1920 reel with voice, captions,
+# lesson graphics, pose switching and anime FX.
+#
+# usage: render_episode.py <episode.json> <out.mp4> [--stills]
+# needs: characters/cut/*.png (tools/cutout.py), models/ (Kokoro), assets/fonts/
+import json, math, os, random, subprocess, sys
+from functools import lru_cache
+
+import numpy as np
+import soundfile as sf
+from PIL import Image, ImageDraw, ImageFont
+from scipy.signal import butter, lfilter
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
+import ren_voice  # noqa: E402
+
+W, H, FPS, SR = 1080, 1920, 30, 24000
+FONTS = os.path.join(ROOT, "assets", "fonts")
+YELLOW, WHITE, BLACK = (255, 214, 0), (255, 255, 255), (0, 0, 0)
+INK = (24, 22, 60)
+GREEN, RED, BLUE, TEAL, ORANGE = (46, 204, 113), (235, 64, 52), (52, 152, 219), (26, 188, 156), (243, 156, 18)
+PANEL = (60, 150, 1020, 820)          # lesson graphics card
+CAP_Y = 905                            # caption centre line
+REN_H = 940                            # Ren height on screen
+
+POSE_FILES = {"explain": "ren_explain", "point": "ren_point", "smug": "ren_smug", "glasses": "ren_glasses"}
+
+
+# ---------------------------------------------------------------- helpers
+@lru_cache(maxsize=512)
+def font(name, size):
+    return ImageFont.truetype(os.path.join(FONTS, name), max(4, int(size)))
+
+
+def F_title(s): return font("Bangers-Regular.ttf", s)
+def F_black(s): return font("Poppins-Black.ttf", s)
+def F_bold(s): return font("Poppins-Bold.ttf", s)
+
+
+def clamp(x, a=0.0, b=1.0): return max(a, min(b, x))
+def ease_out(p): return 1 - (1 - p) ** 3
+
+
+def ease_back(p):
+    p = clamp(p); c = 1.70158
+    return 1 + (c + 1) * (p - 1) ** 3 + c * (p - 1) ** 2
+
+
+def pop(t, start=0.0, dur=0.35): return ease_back((t - start) / dur) if t > start else 0.0
+
+
+def text(d, xy, s, f, fill=WHITE, stroke=0, sfill=BLACK, anchor="mm"):
+    d.text(xy, s, font=f, fill=fill, stroke_width=stroke, stroke_fill=sfill, anchor=anchor)
+
+
+def star(d, cx, cy, r, fill, outline):
+    pts = []
+    for i in range(10):
+        a = -math.pi / 2 + i * math.pi / 5
+        rr = r if i % 2 == 0 else r * 0.45
+        pts.append((cx + rr * math.cos(a), cy + rr * math.sin(a)))
+    d.polygon(pts, fill=fill, outline=outline, width=5)
+
+
+def tick(d, cx, cy, r, s=1.0):
+    if s <= 0: return
+    r = r * s
+    d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=GREEN, outline=WHITE, width=5)
+    d.line([(cx - r * .45, cy), (cx - r * .1, cy + r * .38), (cx + r * .5, cy - r * .35)], fill=WHITE, width=max(3, int(r * .22)), joint="curve")
+
+
+def cross(d, cx, cy, r, s=1.0):
+    if s <= 0: return
+    r = r * s
+    d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=RED, outline=WHITE, width=5)
+    k = r * .4; w = max(3, int(r * .22))
+    d.line([(cx - k, cy - k), (cx + k, cy + k)], fill=WHITE, width=w)
+    d.line([(cx - k, cy + k), (cx + k, cy - k)], fill=WHITE, width=w)
+
+
+def rrect(d, box, r, fill, outline=None, width=0):
+    d.rounded_rectangle(box, r, fill=fill, outline=outline, width=width)
+
+
+# ---------------------------------------------------------------- lesson drawings
+def draw_scale(d, cx, cy, tilt, alpha=255):
+    col = (*INK, alpha)
+    d.polygon([(cx - 60, cy + 150), (cx + 60, cy + 150), (cx, cy + 20)], fill=(*INK, alpha))
+    d.rectangle((cx - 8, cy - 90, cx + 8, cy + 40), fill=col)
+    a = math.radians(tilt); L = 145
+    lx, ly = cx - L * math.cos(a), cy - 90 + L * math.sin(a)
+    rx, ry = cx + L * math.cos(a), cy - 90 - L * math.sin(a)
+    d.line([(lx, ly), (rx, ry)], fill=col, width=12)
+    for (px, py), load in (((lx, ly), True), ((rx, ry), False)):
+        d.line([(px, py), (px - 50, py + 90)], fill=col, width=4)
+        d.line([(px, py), (px + 50, py + 90)], fill=col, width=4)
+        d.chord((px - 75, py + 60, px + 75, py + 125), 0, 180, fill=(*BLUE, alpha))
+        if load:
+            rrect(d, (px - 45, py + 5, px + 45, py + 88), 10, (*RED, alpha))
+            text(d, (px, py + 48), "1 kg", F_black(30), fill=(255, 255, 255, alpha))
+
+
+def draw_cube(d, cx, cy, s, alpha=255):
+    if s <= 0: return
+    a, o = 150 * s, 70 * s
+    front = [(cx - a / 2, cy - a / 2 + o / 2), (cx + a / 2, cy - a / 2 + o / 2), (cx + a / 2, cy + a / 2 + o / 2), (cx - a / 2, cy + a / 2 + o / 2)]
+    top = [front[0], (front[0][0] + o, front[0][1] - o), (front[1][0] + o, front[1][1] - o), front[1]]
+    side = [front[1], top[2], (front[2][0] + o, front[2][1] - o), front[2]]
+    d.polygon(front, fill=(*ORANGE, alpha), outline=(*INK, alpha), width=5)
+    d.polygon(top, fill=(255, 200, 90, alpha), outline=(*INK, alpha), width=5)
+    d.polygon(side, fill=(200, 110, 10, alpha), outline=(*INK, alpha), width=5)
+
+
+def icon_phone(d, cx, cy):
+    rrect(d, (cx - 50, cy - 85, cx + 50, cy + 85), 18, INK)
+    rrect(d, (cx - 40, cy - 68, cx + 40, cy + 62), 8, BLUE)
+    d.ellipse((cx - 7, cy + 68, cx + 7, cy + 80), fill=WHITE)
+
+
+def icon_drop(d, cx, cy):
+    d.ellipse((cx - 55, cy - 10, cx + 55, cy + 100), fill=BLUE)
+    d.polygon([(cx - 50, cy + 30), (cx + 50, cy + 30), (cx, cy - 85)], fill=BLUE)
+    d.ellipse((cx - 30, cy + 25, cx - 10, cy + 55), fill=(200, 230, 255))
+
+
+def icon_air(d, cx, cy, t):
+    for i, yy in enumerate((-45, 0, 45)):
+        sh = 15 * math.sin(t * 4 + i)
+        d.arc((cx - 80 + sh, cy + yy - 20, cx + 40 + sh, cy + yy + 20), 200, 360, fill=(120, 190, 240), width=10)
+        d.arc((cx + 20 + sh, cy + yy - 35, cx + 70 + sh, cy + yy + 5), 270, 120, fill=(120, 190, 240), width=10)
+
+
+def icon_bulb(d, cx, cy, t):
+    for i in range(8):
+        a = i * math.pi / 4 + t
+        d.line([(cx + 70 * math.cos(a), cy - 10 + 70 * math.sin(a)), (cx + 95 * math.cos(a), cy - 10 + 95 * math.sin(a))], fill=ORANGE, width=8)
+    d.ellipse((cx - 50, cy - 60, cx + 50, cy + 40), fill=YELLOW, outline=INK, width=5)
+    d.rectangle((cx - 25, cy + 38, cx + 25, cy + 70), fill=(150, 150, 160), outline=INK, width=4)
+
+
+def icon_sound(d, cx, cy, t):
+    d.polygon([(cx - 70, cy - 25), (cx - 40, cy - 25), (cx - 5, cy - 60), (cx - 5, cy + 60), (cx - 40, cy + 25), (cx - 70, cy + 25)], fill=INK)
+    for i, r in enumerate((35, 60, 85)):
+        al = int(255 * (0.5 + 0.5 * math.sin(t * 6 - i)))
+        d.arc((cx - r, cy - r, cx + r, cy + r), -45, 45, fill=(*BLUE, al), width=9)
+
+
+def icon_stress(d, cx, cy, t):
+    d.ellipse((cx - 70, cy - 70, cx + 70, cy + 70), fill=(255, 220, 120), outline=INK, width=5)
+    d.ellipse((cx - 35, cy - 25, cx - 15, cy - 5), fill=INK)
+    d.ellipse((cx + 15, cy - 25, cx + 35, cy - 5), fill=INK)
+    pts = [(cx - 35 + i * 10, cy + 35 + (8 if i % 2 else -8)) for i in range(8)]
+    d.line(pts, fill=INK, width=6)
+    dy = 10 * math.sin(t * 5)
+    d.ellipse((cx + 55, cy - 60 + dy, cx + 80, cy - 25 + dy), fill=(120, 190, 255))
+
+
+# particles ----------------------------------------------------------------
+RNG = random.Random(7)
+PH = [(RNG.random() * 6.28, RNG.random() * 6.28, RNG.uniform(0.6, 1.4)) for _ in range(80)]
+GAS_V = [(RNG.uniform(-1, 1), RNG.uniform(-1, 1)) for _ in range(14)]
+
+
+def tri(x, L):  # triangle wave bounce in [0, L]
+    x = x % (2 * L)
+    return x if x < L else 2 * L - x
+
+
+def particles(d, box, kind, t, r=20):
+    x0, y0, x1, y1 = box
+    rrect(d, box, 18, (240, 246, 255), outline=INK, width=6)
+    w, h = x1 - x0 - 2 * r - 16, y1 - y0 - 2 * r - 16
+    bx, by = x0 + r + 8, y0 + r + 8
+    col = {"solid": BLUE, "liquid": TEAL, "gas": ORANGE}[kind]
+    pts = []
+    if kind == "solid":
+        n = 6
+        for i in range(n):
+            for j in range(n):
+                p = PH[i * n + j]
+                pts.append((bx + w * (j + .5) / n + 3 * math.sin(t * 25 * p[2] + p[0]),
+                            by + h * (i + .5) / n + 3 * math.sin(t * 23 * p[2] + p[1])))
+    elif kind == "liquid":
+        for k in range(30):
+            p = PH[k]; col_i, row_i = k % 6, k // 6
+            x = bx + w * (col_i + .5) / 6 + 26 * math.sin(t * 1.6 * p[2] + p[0])
+            y = by + h * 0.38 + h * 0.62 * (row_i + .5) / 5 + 8 * math.sin(t * 2.2 * p[2] + p[1])
+            pts.append((clamp(x, bx, bx + w), clamp(y, by + h * .3, by + h)))
+        d.line([(x0 + 8, by + h * .32 - r), (x1 - 8, by + h * .32 - r)], fill=(*TEAL, 120), width=4)
+    else:
+        for k, (vx, vy) in enumerate(GAS_V):
+            p = PH[k]
+            pts.append((bx + tri(p[0] * 60 + vx * 420 * t, w), by + tri(p[1] * 60 + vy * 420 * t, h)))
+    for x, y in pts:
+        d.ellipse((x - r, y - r, x + r, y + r), fill=col, outline=INK, width=3)
+
+
+STATE_FACTS = {
+    "solid": ("SOLID", BLUE, [("Fixed shape", True), ("Fixed volume", True)], "Ice, stone, wood"),
+    "liquid": ("LIQUID", TEAL, [("Fixed shape", False), ("Fixed volume", True)], "Water, milk, oil"),
+    "gas": ("GAS", ORANGE, [("Fixed shape", False), ("Fixed volume", False)], "Air, steam, oxygen"),
+}
+
+
+# ---------------------------------------------------------------- scenes
+def scene(d, img, name, t, dur, ep):
+    cx = (PANEL[0] + PANEL[2]) // 2
+    if name == "hook":
+        s = pop(t, 0, .4)
+        text(d, (cx, 360), "WHAT EVEN IS", F_title(120 * s), WHITE, 8)
+        bob = 10 * math.sin(t * 6)
+        text(d, (cx, 560 + bob), "MATTER?", F_title(250 * pop(t, .25, .45)), YELLOW, 12)
+    elif name == "hook2":
+        text(d, (cx, 300), "DIFFICULTY", F_black(64), INK)
+        for i in range(5):
+            s = pop(t, .12 * i, .3)
+            if s > 0:
+                star(d, 240 + 150 * i, 460, 62 * s, YELLOW if i == 0 else (225, 225, 235), INK)
+        s = pop(t, .9, .35)
+        if s > 0:
+            rrect(d, (cx - 230 * s, 600 - 55 * s, cx + 230 * s, 600 + 55 * s), int(50 * s), GREEN, INK, 5)
+            text(d, (cx, 600), "EASY MODE", F_title(84 * s), WHITE, 5, INK)
+    elif name in ("mass", "space"):
+        tilt = -14 * ease_out(clamp(t / .6)) if name == "mass" else -14
+        draw_scale(d, 320, 470, tilt)
+        text(d, (300, 700), "MASS", F_title(96), RED, 6, WHITE)
+        text(d, (300, 768), "how much stuff", F_bold(34), INK)
+        if name == "mass":
+            text(d, (770, 480), "?", F_title(220), (*INK, 60))
+        else:
+            draw_cube(d, 740, 470, pop(t, 0, .5))
+            text(d, (770, 700), "SPACE", F_title(96 * pop(t, .1, .35)), BLUE, 6, WHITE)
+            text(d, (770, 768), "the room it takes", F_bold(34), INK)
+            s = pop(t, dur * .55, .35)
+            if s > 0:
+                rrect(d, (130, 205 - 45 * s, 950, 205 + 45 * s), 40, INK)
+                text(d, (cx, 205), "MASS + SPACE = MATTER", F_black(52 * s), YELLOW)
+    elif name in ("yes", "no"):
+        good = name == "yes"
+        tiles = [("Phone", icon_phone), ("Water", icon_drop), ("Air", icon_air)] if good else \
+                [("Light", icon_bulb), ("Sound", icon_sound), ("Exam stress", icon_stress)]
+        bg = (225, 250, 235) if good else (255, 230, 228)
+        for i, (lab, fn) in enumerate(tiles):
+            st = dur * (0.04 + 0.27 * i)
+            s = pop(t, st, .35)
+            if s <= 0: continue
+            x = 220 + 320 * i
+            rrect(d, (x - 135 * s, 430 - 135 * s, x + 135 * s, 430 + 135 * s), 30, bg, INK, 5)
+            if s > .7:
+                fn(d, x, 430, t) if fn not in (icon_phone, icon_drop) else fn(d, x, 430)
+            text(d, (x, 610), lab, F_black(42), INK)
+            (tick if good else cross)(d, x + 110, 310, 42, pop(t, st + .25, .3))
+        s = pop(t, dur * .82, .35)
+        if s > 0:
+            msg = "Mass + space = MATTER" if good else "No mass, no space = NOT matter"
+            text(d, (cx, 730), msg, F_black(46 * s), GREEN if good else RED, 4, WHITE)
+        text(d, (cx, 215), "MATTER?" if good else "MATTER??", F_title(80), INK)
+    elif name == "states":
+        text(d, (cx, 230), "3 STATES OF MATTER", F_title(100 * pop(t, 0, .4)), INK, 6, WHITE)
+        for i, k in enumerate(("solid", "liquid", "gas")):
+            s = pop(t, .35 + .35 * i, .35)
+            if s <= 0: continue
+            x = 220 + 320 * i
+            b = 130 * s
+            particles(d, (x - b, 470 - b, x + b, 470 + b), k, t, r=int(11 * s) + 1)
+            text(d, (x, 650), STATE_FACTS[k][0], F_title(70), STATE_FACTS[k][1], 5, INK)
+    elif name in ("solid", "liquid", "gas"):
+        title, col, facts, eg = STATE_FACTS[name]
+        particles(d, (100, 210, 560, 700), name, t)
+        text(d, (780, 270), title, F_title(120 * pop(t, 0, .4)), col, 7, INK)
+        for i, (f, ok) in enumerate(facts):
+            s = pop(t, .3 + .35 * i, .3)
+            if s <= 0: continue
+            (tick if ok else cross)(d, 640, 420 + 110 * i, 30, s)
+            text(d, (685, 420 + 110 * i), f, F_bold(40), INK, anchor="lm")
+        if t > 1.1:
+            text(d, (780, 650), "e.g. " + eg, F_bold(34), (90, 90, 120))
+        for i, k in enumerate(("solid", "liquid", "gas")):
+            on = k == name
+            d.ellipse((470 + 70 * i - (16 if on else 10), 770 - (16 if on else 10), 470 + 70 * i + (16 if on else 10), 770 + (16 if on else 10)),
+                      fill=STATE_FACTS[k][1] if on else (200, 200, 210))
+    elif name == "exam":
+        rrect(d, (100, 190, 980, 790), 24, (255, 251, 236), INK, 6)
+        for y in range(300, 790, 70):
+            d.line([(110, y), (970, y)], fill=(170, 200, 235), width=3)
+        d.line([(190, 195), (190, 785)], fill=(235, 120, 120), width=4)
+        lines = [("Q. What is matter?", (40, 60, 140)), ("Ans. Anything that has mass", INK),
+                 ("and occupies space.", INK), ("States: solid, liquid, gas", (40, 120, 70))]
+        total = sum(len(s) for s, _ in lines)
+        shown = int(total * clamp(t / (dur * .7)))
+        y = 268
+        for s, c in lines:
+            k = min(len(s), max(0, shown)); shown -= len(s)
+            if k > 0:
+                if k == len(s) and ("mass" in s or "occupies" in s):
+                    word = "mass" if "mass" in s else "occupies space"
+                    fx = F_bold(46)
+                    x0 = 215 + d.textlength(s[:s.index(word)], font=fx)
+                    d.rectangle((x0 - 4, y - 26, x0 + d.textlength(word, font=fx) + 4, y + 26), fill=(255, 236, 110))
+                text(d, (215, y), s[:k], F_bold(46), c, anchor="lm")
+            y += 100 if s.startswith("Q.") else (70 if "Anything" in s else 100)
+        s = pop(t, dur * .78, .25)
+        if s > 0:
+            stamp = Image.new("RGBA", (520, 150), (0, 0, 0, 0)); sd = ImageDraw.Draw(stamp)
+            sd.rounded_rectangle((6, 6, 514, 144), 20, outline=RED, width=10)
+            sd.text((260, 78), "EXAM READY", font=F_title(100), fill=RED, anchor="mm")
+            stamp = stamp.rotate(12, expand=True, resample=Image.BICUBIC)
+            k = (2.2 - 1.2 * s) * .72
+            stamp = stamp.resize((int(stamp.width * k), int(stamp.height * k)))
+            img.alpha_composite(stamp, (int(750 - stamp.width / 2), int(700 - stamp.height / 2)))
+    elif name == "save":
+        s = 1 + 0.08 * math.sin(t * 7)
+        b = 110 * pop(t, 0, .45) * s
+        if b > 0:
+            d.polygon([(cx - b, 330 - b * 1.2), (cx + b, 330 - b * 1.2), (cx + b, 330 + b * 1.3), (cx, 330 + b * .6), (cx - b, 330 + b * 1.3)], fill=YELLOW, outline=INK, width=8)
+        text(d, (cx, 640), "SAVE THIS", F_title(150 * pop(t, .2, .4)), WHITE, 9, INK)
+        text(d, (cx, 745), "before your test!", F_black(54), INK)
+    elif name == "next":
+        rrect(d, (cx - 190, 205, cx + 190, 275), 35, GREEN)
+        text(d, (cx, 241), "NEXT CLASS", F_black(44), WHITE)
+        p1, p2 = ease_out(clamp(t / .4)), ease_out(clamp((t - .25) / .4))
+        text(d, (cx - 600 * (1 - p1), 400), "SPEED", F_title(170), BLUE, 9, INK)
+        s = pop(t, .5, .3)
+        if s > 0:
+            d.ellipse((cx - 60 * s, 530 - 60 * s, cx + 60 * s, 530 + 60 * s), fill=RED, outline=INK, width=6)
+            text(d, (cx, 530), "VS", F_title(70 * s), WHITE)
+        text(d, (cx + 600 * (1 - p2), 660), "VELOCITY", F_title(170), ORANGE, 9, INK)
+        if t > 1.2:
+            s = 1 + .05 * math.sin(t * 8)
+            text(d, (cx, 770), "Follow so you don't miss it!", F_black(40 * s), INK)
+
+
+# ---------------------------------------------------------------- audio
+def bandnoise(n, lo, hi, seed=0):
+    b, a = butter(2, [lo / (SR / 2), hi / (SR / 2)], btype="band")
+    return lfilter(b, a, np.random.default_rng(seed).standard_normal(n))
+
+
+def sfx(kind):
+    t = np.arange(int(SR * {"whoosh": .45, "pop": .1, "ding": .5, "buzz": .25, "thud": .3}[kind])) / SR
+    if kind == "whoosh":
+        env = np.minimum(t / .12, 1) * np.exp(-np.maximum(t - .12, 0) * 9)
+        return 0.5 * bandnoise(len(t), 500, 4000, 1) * env
+    if kind == "pop":
+        f = 900 - 6000 * t
+        return 0.5 * np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t * 35)
+    if kind == "ding":
+        return 0.35 * (np.sin(2 * np.pi * 1320 * t) + .4 * np.sin(2 * np.pi * 2640 * t)) * np.exp(-t * 9)
+    if kind == "buzz":
+        return 0.18 * np.sign(np.sin(2 * np.pi * 140 * t)) * np.exp(-t * 8)
+    if kind == "thud":
+        return 0.8 * np.sin(2 * np.pi * (90 - 120 * t) * t) * np.exp(-t * 14)
+
+
+SCENE_SFX = {
+    "hook": [(0.0, "whoosh"), (0.25, "pop")], "hook2": [(0.0, "pop"), (0.12, "pop"), (0.24, "pop"), (0.9, "ding")],
+    "mass": [(0.0, "pop")], "space": [(0.0, "pop"), ("55%", "ding")],
+    "yes": [(f"{4 + 27 * i}%", "pop") for i in range(3)] + [(f"{4 + 27 * i}%+0.25", "ding") for i in range(3)],
+    "no": [(f"{4 + 27 * i}%", "pop") for i in range(3)] + [(f"{4 + 27 * i}%+0.25", "buzz") for i in range(3)],
+    "states": [(0.0, "whoosh"), (0.35, "pop"), (0.7, "pop"), (1.05, "pop")],
+    "solid": [(0.0, "pop")], "liquid": [(0.0, "pop")], "gas": [(0.0, "whoosh")],
+    "exam": [("78%", "thud")], "save": [(0.0, "pop"), (0.2, "whoosh")], "next": [(0.0, "whoosh"), (0.5, "thud")],
+}
+
+
+def when(spec, dur):
+    if isinstance(spec, (int, float)): return spec
+    base, _, add = spec.partition("+")
+    v = dur * float(base[:-1]) / 100 if base.endswith("%") else float(base)
+    return v + (float(add) if add else 0)
+
+
+def music(n):
+    out = np.zeros(n); beat = 60 / 104
+    k = np.arange(int(SR * .2)) / SR
+    kick = np.sin(2 * np.pi * (60 - 40 * k) * k) * np.exp(-k * 18)
+    hat = bandnoise(int(SR * .04), 6000, 11000, 3) * np.exp(-np.arange(int(SR * .04)) / SR * 90)
+    i = 0
+    while True:
+        s = int(i * beat * SR)
+        if s >= n: break
+        e = min(n, s + len(kick)); out[s:e] += 0.22 * kick[:e - s]
+        h = int((i + .5) * beat * SR)
+        if h < n:
+            e = min(n, h + len(hat)); out[h:e] += 0.05 * hat[:e - h]
+        i += 1
+    return out
+
+
+def build_audio(ep, models):
+    kk = ren_voice.load(models)
+    lead, gap, tail = 0.35, 0.28, 1.0
+    clips, starts, t = [], [], lead
+    for ln in ep["lines"]:
+        a, _ = ren_voice.speak_preset(kk, ln["say"])
+        clips.append(a); starts.append(t); t += len(a) / SR + gap
+    total = t - gap + tail
+    n = int(total * SR)
+    voice = np.zeros(n)
+    for a, s in zip(clips, starts):
+        i = int(s * SR); voice[i:i + len(a)] += a
+    fx = np.zeros(n)
+    for ln, s, a in zip(ep["lines"], starts, clips):
+        dur = len(a) / SR
+        for spec, kind in SCENE_SFX.get(ln["scene"], []):
+            i = int((s + when(spec, dur)) * SR); clip = sfx(kind)
+            if i < n: fx[i:i + len(clip)] += clip[:n - i]
+        if "speedlines" in ln.get("fx", []) or "punch" in ln.get("fx", []):
+            i = int(s * SR); clip = sfx("thud") * .5
+            fx[i:i + len(clip)] += clip[:n - i]
+    mix = voice * 0.9 + fx * 0.55 + music(n)
+    mix = mix / max(1e-6, np.abs(mix).max()) * 0.97
+    # per-frame voice loudness (for talking bob / mouth flaps)
+    nf = int(total * FPS)
+    hop = SR // FPS
+    env = np.array([np.sqrt(np.mean(voice[i * hop:(i + 1) * hop] ** 2) + 1e-12) for i in range(nf)])
+    env = np.clip(env / (np.percentile(env, 95) + 1e-6), 0, 1)
+    durs = [len(a) / SR for a in clips]
+    return mix.astype(np.float32), starts, durs, total, env
+
+
+# ---------------------------------------------------------------- visuals
+def load_ren():
+    cut = os.path.join(ROOT, "characters", "cut")
+    poses = {}
+    for key, base in POSE_FILES.items():
+        imgs = {}
+        for state in ("closed", "open"):
+            for cand in (f"{base}_{state}.png", f"{base}.png" if state == "closed" else None):
+                if cand and os.path.exists(os.path.join(cut, cand)):
+                    im = Image.open(os.path.join(cut, cand)).convert("RGBA")
+                    k = REN_H / im.height
+                    imgs[state] = im.resize((int(im.width * k), REN_H), Image.LANCZOS)
+                    break
+        poses[key] = imgs
+    return poses
+
+
+def background():
+    g = np.linspace(0, 1, H)[:, None]
+    top, bot = np.array([16, 10, 46]), np.array([70, 24, 120])
+    arr = (top * (1 - g) + bot * g)[:, None, :].repeat(W, axis=1)
+    bg = Image.fromarray(arr.reshape(H, W, 3).astype(np.uint8)).convert("RGBA")
+    d = ImageDraw.Draw(bg, "RGBA")
+    for y in range(0, H, 46):
+        for x in range((y // 46) % 2 * 23, W, 46):
+            d.ellipse((x - 3, y - 3, x + 3, y + 3), fill=(255, 255, 255, 18))
+    return bg
+
+
+def rays(t):
+    ov = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(ov)
+    cx, cy = W / 2, 1450
+    for i in range(14):
+        a = i * 2 * math.pi / 14 + t * .15
+        d.polygon([(cx, cy), (cx + 2600 * math.cos(a), cy + 2600 * math.sin(a)),
+                   (cx + 2600 * math.cos(a + .11), cy + 2600 * math.sin(a + .11))], fill=(255, 255, 255, 14))
+    return ov
+
+
+def speedlines(alpha):
+    ov = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(ov)
+    r = random.Random(int(alpha * 1000))
+    cx, cy = W / 2, 520
+    for _ in range(90):
+        a = r.random() * 2 * math.pi; r0 = r.uniform(430, 620); w = r.uniform(.004, .014)
+        d.polygon([(cx + r0 * math.cos(a), cy + r0 * math.sin(a)),
+                   (cx + 2400 * math.cos(a - w), cy + 2400 * math.sin(a - w)),
+                   (cx + 2400 * math.cos(a + w), cy + 2400 * math.sin(a + w))], fill=(255, 255, 255, int(200 * alpha)))
+    return ov
+
+
+def caption_words(cap):
+    out, hl = [], False
+    for tok in cap.replace("*", " * ").split():
+        if tok == "*": hl = not hl; continue
+        out.append((tok, hl))
+    return out
+
+
+def draw_caption(d, cap, t, dur):
+    words = caption_words(cap)
+    f = F_black(66); space = d.textlength(" ", font=f)
+    lines, cur, cw = [], [], 0
+    for w, hl in words:
+        ww = d.textlength(w, font=f)
+        if cur and cw + space + ww > 960:
+            lines.append((cur, cw)); cur, cw = [], 0
+        cur.append((w, hl, ww)); cw += (space if len(cur) > 1 else 0) + ww
+    lines.append((cur, cw))
+    nchar = sum(len(w) + 1 for w, _ in words); seen = 0
+    y = CAP_Y - (len(lines) - 1) * 42
+    for ln, lw in lines:
+        x = W / 2 - lw / 2
+        for w, hl, ww in ln:
+            tw = dur * .8 * seen / nchar; seen += len(w) + 1
+            if t >= tw:
+                p = clamp((t - tw) / .12)
+                fs = 66 * (1 + .35 * (1 - p))
+                text(d, (x + ww / 2, y), w, F_black(fs), YELLOW if hl else WHITE, 9, BLACK)
+            x += ww + space
+        y += 84
+
+
+def render(ep_path, out_mp4, stills=False):
+    ep = json.load(open(ep_path, encoding="utf-8"))
+    models = os.path.join(ROOT, "models")
+    audio, starts, durs, total, env = build_audio(ep, models)
+    wav = os.path.splitext(out_mp4)[0] + ".wav"
+    sf.write(wav, audio, SR)
+    poses, bg = load_ren(), background()
+    nf = len(env)
+    import imageio_ffmpeg
+    ff = imageio_ffmpeg.get_ffmpeg_exe()
+    proc = None
+    if not stills:
+        proc = subprocess.Popen([ff, "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS),
+                                 "-i", "-", "-i", wav, "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p",
+                                 "-c:a", "aac", "-b:a", "160k", "-shortest", "-movflags", "+faststart", out_mp4], stdin=subprocess.PIPE)
+    still_times = {1.0, 3.0} | {s + d * .85 for s, d in zip(starts, durs)}
+    still_frames = {int(x * FPS) for x in still_times}
+    sm, prev_pose, pose_t = 0.0, None, 0.0
+    for fi in range(nf):
+        if stills and fi not in still_frames: continue
+        t = fi / FPS
+        li = max([i for i, s in enumerate(starts) if s <= t] or [0])
+        ln, lt, dur = ep["lines"][li], t - starts[li], durs[li]
+        fxs = ln.get("fx", [])
+        sm = .55 * sm + .45 * env[fi] if fi < len(env) else 0
+        frame = bg.copy()
+        frame.alpha_composite(rays(t))
+        if "speedlines" in fxs and lt < .7:
+            frame.alpha_composite(speedlines(1 - lt / .7))
+        d = ImageDraw.Draw(frame, "RGBA")
+        # header + progress
+        text(d, (W / 2, 72), "REN SENSEI", F_title(56), YELLOW, 5, BLACK)
+        text(d, (W / 2, 118), ep["class"].upper(), F_bold(24), (220, 220, 255))
+        d.rectangle((0, 0, W, 14), fill=(255, 255, 255, 50)); d.rectangle((0, 0, int(W * t / total), 14), fill=YELLOW)
+        # lesson card
+        rrect(d, (PANEL[0] + 10, PANEL[1] + 14, PANEL[2] + 10, PANEL[3] + 14), 40, (0, 0, 0, 90))
+        rrect(d, PANEL, 40, (255, 255, 255, 245), (*INK, 255), 6)
+        scene(d, frame, ln["scene"], lt, dur, ep)
+        # Ren
+        pose = ln["pose"]
+        if pose != prev_pose: prev_pose, pose_t = pose, t
+        imgs = poses[pose]
+        talking = sm > .28 and lt < dur
+        ren = imgs.get("open") if (talking and "open" in imgs and (fi // 3) % 2 == 0) else imgs["closed"]
+        k = 1 + .06 * (1 - ease_out(clamp((t - pose_t) / .22))) + .012 * sm
+        if abs(k - 1) > .002:
+            ren = ren.resize((int(ren.width * k), int(ren.height * k)), Image.BILINEAR)
+        rx = int(W / 2 - ren.width / 2 + (40 if pose == "explain" else 0))
+        ry = int(H - ren.height + 40 - 10 * sm + 4 * math.sin(t * 2))
+        frame.alpha_composite(ren, (rx, ry))
+        draw_caption(d, ln["caption"], lt, dur)
+        # FX
+        if "flash" in fxs and lt < .2:
+            frame.alpha_composite(Image.new("RGBA", (W, H), (255, 255, 255, int(210 * (1 - lt / .2)))))
+        out = frame.convert("RGB")
+        if "punch" in fxs and lt < .3:
+            z = 1 + .08 * (1 - lt / .3) ** 2
+            big = out.resize((int(W * z), int(H * z)), Image.BILINEAR)
+            ox, oy = (big.width - W) // 2, (big.height - H) // 3
+            out = big.crop((ox, oy, ox + W, oy + H))
+        if "shake" in fxs and lt < dur:
+            a = 14 * (1 - lt / dur)
+            out = out.transform((W, H), Image.AFFINE, (1, 0, random.uniform(-a, a), 0, 1, random.uniform(-a, a)), fillcolor=(16, 10, 46))
+        if stills:
+            out.save(os.path.join(os.path.dirname(out_mp4), f"still_{fi:04d}_{ln['scene']}.png"))
+        else:
+            proc.stdin.write(out.tobytes())
+        if fi % 150 == 0:
+            print(f"frame {fi}/{nf}", flush=True)
+    if proc:
+        proc.stdin.close(); proc.wait()
+        print("wrote", out_mp4, round(total, 1), "s")
+
+
+if __name__ == "__main__":
+    render(sys.argv[1], sys.argv[2], stills="--stills" in sys.argv)
