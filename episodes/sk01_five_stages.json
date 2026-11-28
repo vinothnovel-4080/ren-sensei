@@ -1,0 +1,48 @@
+{
+  "id": "sk01",
+  "title": "5 Stages of Opening Your Exam Result",
+  "class": "Result Day Special",
+  "type": "skit",
+  "cast": {
+    "ren": {"name": "REN", "voice": "characters/ren_voice.json"},
+    "mika": {"name": "MIKA", "voice": "characters/mika_voice.json"}
+  },
+  "lines": [
+    {"speaker": "ren", "say": "Mika's about to open her exam result. Watch the five stages.", "pose": "point", "scene": "title5",
+     "fx": ["punch", "flash", "speedlines"], "move": ["C", "dash", ""],
+     "caption": "5 stages of opening your *EXAM RESULT*"},
+
+    {"speaker": "mika", "say": "Results are out? Nope. Fake news. I'm not checking!", "pose": "nervous", "scene": "stage",
+     "stage": 1, "label": "DENIAL", "gfx": "notify", "fx": ["punch"],
+     "caption": "Results are out? *NOPE.* Fake news!"},
+    {"speaker": "ren", "say": "Classic denial.", "pose": "smug", "scene": "stage",
+     "stage": 1, "label": "DENIAL", "gfx": "notify_hold",
+     "caption": "Classic *DENIAL*"},
+
+    {"speaker": "mika", "say": "Everyone's posting their marks! Why is my heart doing cardio?!", "pose": "panic", "scene": "stage",
+     "stage": 2, "label": "PANIC", "gfx": "panic", "fx": ["flash", "shake"],
+     "caption": "Why is my heart doing *CARDIO*?!"},
+
+    {"speaker": "mika", "say": "Okay universe, just thirty-three marks. I'll study every single day, promise!", "pose": "pray", "scene": "stage",
+     "stage": 3, "label": "BARGAINING", "gfx": "deal", "fx": ["punch"],
+     "caption": "Just *33 MARKS*, universe. Please!"},
+    {"speaker": "ren", "say": "The universe doesn't grade papers. I do.", "pose": "glasses", "scene": "stage",
+     "stage": 3, "label": "BARGAINING", "gfx": "deal_hold", "fx": ["flash"],
+     "caption": "The universe doesn't grade papers. *I DO.*"},
+
+    {"speaker": "mika", "say": "It's just one test... deep breath...", "pose": "nervous", "scene": "stage",
+     "stage": 4, "label": "ACCEPTANCE", "gfx": "loading",
+     "caption": "It's just *ONE TEST*... deep breath..."},
+
+    {"speaker": "mika", "say": "Ninety-two?!", "pose": "happy", "scene": "stage",
+     "stage": 5, "label": "THE REVEAL", "gfx": "reveal", "fx": ["punch", "flash", "speedlines"],
+     "caption": "*92?!*"},
+    {"speaker": "ren", "say": "Obviously. You're a student of the strongest teacher alive.", "pose": "peace", "scene": "stage",
+     "stage": 5, "label": "THE FLEX", "gfx": "flex", "move": ["CU", "zoom", "pulse"],
+     "caption": "Student of the *STRONGEST* teacher alive."},
+
+    {"speaker": "ren", "say": "Which stage are you at right now? Comment the number. And save this for result day!", "pose": "point", "scene": "comment5",
+     "fx": ["punch"], "move": ["C", "hop", "hops"],
+     "caption": "Which stage are you? *COMMENT 1-5*"}
+  ]
+}

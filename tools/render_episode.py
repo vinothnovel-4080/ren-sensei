@@ -205,7 +205,9 @@ STATE_FACTS = {
 
 
 # ---------------------------------------------------------------- scenes
-def scene(d, img, name, t, dur, ep):
+def scene(d, img, name, t, dur, ep, ln=None):
+    if name in SKIT_SCENES:
+        return SKIT_SCENES[name](d, img, t, dur, ln or {})
     cx = (PANEL[0] + PANEL[2]) // 2
     if name == "hook":
         s = pop(t, 0, .4)
@@ -332,6 +334,185 @@ def scene(d, img, name, t, dur, ep):
             text(d, (cx, 770), "Follow so you don't miss it!", F_black(40 * s), INK)
 
 
+# ---------------------------------------------------------------- skit scenes
+CX = (PANEL[0] + PANEL[2]) // 2
+STAGE_COL = {1: BLUE, 2: RED, 3: ORANGE, 4: TEAL, 5: GREEN}
+PINK = (255, 110, 170)
+
+
+def stamp_img(word, col, size=100, rot=12):
+    f = F_title(size)
+    tmp = ImageDraw.Draw(Image.new("RGBA", (1, 1)))
+    w = int(tmp.textlength(word, font=f)) + 60
+    im = Image.new("RGBA", (w, int(size * 1.5)), (0, 0, 0, 0)); sd = ImageDraw.Draw(im)
+    sd.rounded_rectangle((6, 6, w - 6, im.height - 6), 20, outline=col, width=10)
+    sd.text((w / 2, im.height / 2 + 4), word, font=f, fill=col, anchor="mm")
+    return im.rotate(rot, expand=True, resample=Image.BICUBIC)
+
+
+def paste_stamp(img, st, cx, cy, s):
+    if s <= 0: return
+    k = 2.0 - 1.0 * s
+    st = st.resize((max(1, int(st.width * k)), max(1, int(st.height * k))))
+    img.alpha_composite(st, (int(cx - st.width / 2), int(cy - st.height / 2)))
+
+
+def confetti(d, cx, cy, t, n=46, seed=3):
+    r = random.Random(seed)
+    cols = [YELLOW, PINK, BLUE, GREEN, ORANGE, RED]
+    for _ in range(n):
+        vx, vy = r.uniform(-520, 520), r.uniform(-900, -350)
+        x, y = cx + vx * t, cy + vy * t + 900 * t * t
+        if y > 820 or y < 150 or not (70 < x < 1010): continue
+        a = r.random() * 6.28 + t * 8; s = r.uniform(8, 16)
+        pts = [(x + s * math.cos(a + k * math.pi / 2), y + s * .5 * math.sin(a + k * math.pi / 2)) for k in range(4)]
+        d.polygon(pts, fill=r.choice(cols))
+
+
+def sk_title5(d, img, t, dur, ln):
+    text(d, (CX, 330), "5 STAGES", F_title(200 * pop(t, 0, .45)), YELLOW, 12, INK)
+    text(d, (CX, 480), "of opening your", F_black(54), INK)
+    text(d, (CX, 590), "EXAM RESULT", F_title(130 * pop(t, .25, .4)), RED, 8, WHITE)
+    for i in range(5):
+        s = pop(t, .5 + .15 * i, .3)
+        if s <= 0: continue
+        x = 300 + 120 * i
+        d.ellipse((x - 42 * s, 730 - 42 * s, x + 42 * s, 730 + 42 * s), fill=STAGE_COL[i + 1], outline=INK, width=5)
+        text(d, (x, 732), str(i + 1), F_title(56 * s), WHITE)
+
+
+def stage_header(d, t, ln):
+    n, col = ln.get("stage", 1), STAGE_COL.get(ln.get("stage", 1), BLUE)
+    rrect(d, (CX - 120, 190, CX + 120, 244), 27, col)
+    text(d, (CX, 218), f"STAGE {n}", F_black(36), WHITE)
+    text(d, (CX, 315), ln.get("label", ""), F_title(115 * pop(t, 0, .35) if not ln.get("gfx", "").endswith("_hold") else 115), col, 7, INK)
+    for i in range(5):
+        on = i + 1 <= n
+        x = 380 + 80 * i
+        d.ellipse((x - 14, 788 - 14, x + 14, 788 + 14), fill=STAGE_COL[i + 1] if on else (210, 210, 220), outline=INK, width=3)
+
+
+def g_notify(d, img, t, dur, hold):
+    px, py = CX, 560
+    rrect(d, (px - 150, py - 190, px + 150, py + 190), 36, INK)
+    rrect(d, (px - 132, py - 165, px + 132, py + 165), 22, (70, 110, 200))
+    text(d, (px, py - 120), "10:45", F_black(48), WHITE)
+    slide = 1 if hold else ease_out(clamp((t - .1) / .35))
+    by = py - 200 + 170 * slide
+    if slide > 0:
+        rrect(d, (px - 240, by - 52, px + 240, by + 52), 24, WHITE, INK, 4)
+        d.ellipse((px - 220, by - 30, px - 160, by + 30), fill=YELLOW, outline=INK, width=3)
+        text(d, (px - 190, by), "!", F_title(46), INK)
+        text(d, (px - 145, by - 15), "RESULTS ARE OUT!", F_black(34), INK, anchor="lm")
+        text(d, (px - 145, by + 22), "Tap to check your marks", F_bold(24), (90, 90, 120), anchor="lm")
+    s = 1.0 if hold else pop(t, dur * .5, .25)
+    paste_stamp(img, stamp_img("NOPE", RED, 120, -10), px + 120, py + 120, s)
+
+
+def g_panic(d, img, t, dur, hold):
+    x0, y0, x1, y1 = 120, 390, 960, 600
+    rrect(d, (x0, y0, x1, y1), 24, (12, 20, 30), INK, 5)
+    pts = []
+    for i in range(0, x1 - x0 - 30, 6):
+        x = x0 + 15 + i
+        ph = (i / 6 + t * 40) % 40
+        amp = 25 + 55 * clamp(t / dur * 1.5)
+        y = (y0 + y1) / 2 - (amp * math.sin(ph * .8) if ph < 8 else 0)
+        pts.append((x, y))
+    d.line(pts, fill=(60, 255, 120), width=5)
+    bpm = int(80 + 120 * clamp(t / (dur * .8)))
+    text(d, (x1 - 30, y0 + 35), f"{bpm} BPM", F_black(38), RED, anchor="rm")
+    for i, (msg, xx, yy) in enumerate((("I got 95!", 260, 680), ("98!! lol", 560, 720), ("full marks", 830, 675))):
+        s = pop(t, dur * (.25 + .2 * i), .25)
+        if s <= 0: continue
+        w = d.textlength(msg, font=F_black(34)) / 2 + 26
+        rrect(d, (xx - w * s, yy - 36 * s, xx + w * s, yy + 36 * s), 30, (225, 245, 230), INK, 4)
+        text(d, (xx, yy), msg, F_black(34 * s), INK)
+
+
+def g_deal(d, img, t, dur, hold):
+    rrect(d, (200, 385, 880, 765), 18, (255, 250, 230), INK, 5)
+    lines = ["Dear Universe,", "Just 33 marks.", "I'll study daily.", "  - Mika"]
+    total = sum(len(s) for s in lines)
+    shown = total if hold else int(total * clamp(t / (dur * .75)))
+    y = 440
+    for s in lines:
+        k = min(len(s), max(0, shown)); shown -= len(s)
+        if k: text(d, (240, y), s[:k], F_bold(46), INK, anchor="lm")
+        if s.startswith("Just") and k == len(s):
+            x = 240 + d.textlength("Just ", font=F_bold(46))
+            d.ellipse((x - 14, y - 38, x + d.textlength("33", font=F_bold(46)) + 14, y + 38), outline=RED, width=5)
+        y += 90
+    if hold:
+        paste_stamp(img, stamp_img("REJECTED", RED, 96, 14), 600, 600, pop(t, dur * .35, .25))
+
+
+def g_loading(d, img, t, dur, hold):
+    text(d, (CX, 450), "Opening result...", F_black(50), INK)
+    p = min(.99, ease_out(clamp(t / (dur * .8))) * .99)
+    rrect(d, (150, 520, 930, 600), 40, (225, 230, 240), INK, 5)
+    if p > .02: rrect(d, (158, 528, 158 + (764 * p), 592), 34, TEAL)
+    pct = int(p * 100)
+    text(d, (CX, 680), f"{pct}%", F_title(110), INK if pct < 99 or int(t * 4) % 2 else RED, 5, WHITE)
+
+
+def g_reveal(d, img, t, dur, hold, flex=False):
+    rrect(d, (230, 380, 850, 765), 26, WHITE, INK, 6)
+    d.rounded_rectangle((230, 380, 850, 450), 26, fill=BLUE)
+    d.rectangle((236, 420, 844, 450), fill=BLUE)
+    text(d, (CX, 415), "REPORT CARD", F_black(40), WHITE)
+    v = 92 if (flex or hold) else int(92 * ease_out(clamp(t / .6)))
+    text(d, (CX - 30, 590), str(v), F_title(230), GREEN, 8, INK)
+    text(d, (CX + 140, 640), "/100", F_black(48), INK)
+    if flex:
+        cy = 330
+        d.polygon([(CX - 90, cy + 40), (CX - 90, cy - 20), (CX - 45, cy + 10), (CX, cy - 45), (CX + 45, cy + 10), (CX + 90, cy - 20), (CX + 90, cy + 40)],
+                  fill=YELLOW, outline=INK, width=5)
+        s = pop(t, .2, .3)
+        if s > 0:
+            rrect(d, (CX - 250 * s, 712 - 32 * s, CX + 250 * s, 712 + 32 * s), 30, INK)
+            text(d, (CX, 712), "STRONGEST CERTIFIED", F_black(32 * s), YELLOW)
+        confetti(d, CX, 450, (t % 1.6) + .05, seed=int(t // 1.6) + 5)
+    elif t > .6:
+        confetti(d, CX, 520, t - .6)
+
+
+def sk_stage(d, img, t, dur, ln):
+    g = ln.get("gfx", "")
+    hold = g.endswith("_hold"); g = g.replace("_hold", "")
+    if g not in ("reveal", "flex"):
+        stage_header(d, t, ln)
+    else:
+        n = 5
+        rrect(d, (CX - 120, 190, CX + 120, 244), 27, STAGE_COL[n])
+        text(d, (CX, 218), ln.get("label", ""), F_black(30), WHITE)
+    {"notify": g_notify, "panic": g_panic, "deal": g_deal, "loading": g_loading}.get(g, lambda *a: None)(d, img, t, dur, hold)
+    if g == "reveal": g_reveal(d, img, t, dur, hold)
+    if g == "flex": g_reveal(d, img, t, dur, hold, flex=True)
+
+
+def sk_comment5(d, img, t, dur, ln):
+    text(d, (CX, 245), "WHICH STAGE ARE YOU?", F_title(88 * pop(t, 0, .35)), INK, 6, WHITE)
+    labels = ["Denial", "Panic", "Bargain", "Accept", "Flex"]
+    hi = int(t / .35) % 5
+    for i in range(5):
+        s = pop(t, .2 + .2 * i, .3)
+        if s <= 0: continue
+        x = 180 + 180 * i
+        r = 70 * s * (1.12 if i == hi else 1)
+        d.ellipse((x - r, 450 - r, x + r, 450 + r), fill=STAGE_COL[i + 1], outline=INK, width=6)
+        text(d, (x, 455), str(i + 1), F_title(90 * s), WHITE, 4, INK)
+        text(d, (x, 555), labels[i], F_bold(30), INK)
+    s = 1 + .05 * math.sin(t * 8)
+    rrect(d, (CX - 300, 640, CX + 300, 720), 40, INK)
+    text(d, (CX, 680), "COMMENT YOUR NUMBER", F_black(40 * s), YELLOW)
+    ay = 770 + 10 * math.sin(t * 7)
+    d.polygon([(CX - 30, ay - 25), (CX + 30, ay - 25), (CX, ay + 15)], fill=RED)
+
+
+SKIT_SCENES = {"title5": sk_title5, "stage": sk_stage, "comment5": sk_comment5}
+
+
 # ---------------------------------------------------------------- audio
 def bandnoise(n, lo, hi, seed=0):
     b, a = butter(2, [lo / (SR / 2), hi / (SR / 2)], btype="band")
@@ -362,6 +543,14 @@ SCENE_SFX = {
     "states": [(0.0, "whoosh"), (0.35, "pop"), (0.7, "pop"), (1.05, "pop")],
     "solid": [(0.0, "pop")], "liquid": [(0.0, "pop")], "gas": [(0.0, "whoosh")],
     "exam": [("78%", "thud")], "save": [(0.0, "pop"), (0.2, "whoosh")], "next": [(0.0, "whoosh"), (0.5, "thud")],
+    # skit graphics (looked up by line "gfx" first, then "scene")
+    "title5": [(0.0, "whoosh")] + [(0.5 + .15 * i, "pop") for i in range(5)],
+    "notify": [(0.15, "ding"), ("50%", "thud")], "notify_hold": [(0.0, "pop")],
+    "panic": [(0.1, "buzz"), ("30%", "pop"), ("50%", "pop"), ("70%", "pop")],
+    "deal": [(0.0, "pop")], "deal_hold": [("35%", "thud")],
+    "loading": [(0.0, "pop"), ("85%", "ding")],
+    "reveal": [(0.0, "whoosh"), (0.65, "ding"), (0.7, "pop")], "flex": [(0.0, "ding")],
+    "comment5": [(0.2 + .2 * i, "pop") for i in range(5)],
 }
 
 
@@ -393,8 +582,9 @@ def build_audio(ep, models):
     kk = ren_voice.load(models)
     lead, gap, tail = 0.35, 0.28, 1.0
     clips, starts, t = [], [], lead
+    presets = {c: os.path.join(ROOT, v["voice"]) for c, v in ep.get("cast", {}).items() if v.get("voice")}
     for ln in ep["lines"]:
-        a, _ = ren_voice.speak_preset(kk, ln["say"])
+        a, _ = ren_voice.speak_preset(kk, ln["say"], presets.get(ln.get("speaker", "ren"), ren_voice.PRESET))
         clips.append(a); starts.append(t); t += len(a) / SR + gap
     total = t - gap + tail
     n = int(total * SR)
@@ -404,7 +594,7 @@ def build_audio(ep, models):
     fx = np.zeros(n)
     for ln, s, a in zip(ep["lines"], starts, clips):
         dur = len(a) / SR
-        for spec, kind in SCENE_SFX.get(ln["scene"], []):
+        for spec, kind in SCENE_SFX.get(ln.get("gfx"), SCENE_SFX.get(ln["scene"], [])):
             i = int((s + when(spec, dur)) * SR); clip = sfx(kind)
             if i < n: fx[i:i + len(clip)] += clip[:n - i]
         if "speedlines" in ln.get("fx", []) or "punch" in ln.get("fx", []):
@@ -422,20 +612,53 @@ def build_audio(ep, models):
 
 
 # ---------------------------------------------------------------- visuals
-def load_ren():
+POSE_FALLBACK = {"shock": ["glasses", "point"], "peace": ["smug"], "panic": ["nervous"], "pray": ["nervous"],
+                 "happy": ["nervous"], "nervous": ["base"]}
+
+
+def load_cast(ep):
+    """{char: {pose: {"closed": img, "open": img?}}} from characters/cut/<char>_<pose>[_closed|_open].png"""
+    import glob
     cut = os.path.join(ROOT, "characters", "cut")
-    poses = {}
-    for key, base in POSE_FILES.items():
-        imgs = {}
-        for state in ("closed", "open"):
-            for cand in (f"{base}_{state}.png", f"{base}.png" if state == "closed" else None):
-                if cand and os.path.exists(os.path.join(cut, cand)):
-                    im = Image.open(os.path.join(cut, cand)).convert("RGBA")
-                    k = REN_H / im.height
-                    imgs[state] = im.resize((int(im.width * k), REN_H), Image.LANCZOS)
-                    break
-        poses[key] = imgs
-    return poses
+    cast = {}
+    for ch in cast_of(ep):
+        poses = {}
+        for f in sorted(glob.glob(os.path.join(cut, f"{ch}_*.png"))):
+            name = os.path.basename(f)[len(ch) + 1:-4]
+            state = "open" if name.endswith("_open") else "closed"
+            pose = name.rsplit("_", 1)[0] if name.endswith(("_open", "_closed")) else name
+            im = Image.open(f).convert("RGBA")
+            k = REN_H / im.height
+            poses.setdefault(pose, {})[state] = im.resize((int(im.width * k), REN_H), Image.LANCZOS)
+        cast[ch] = {p: v for p, v in poses.items() if "closed" in v}
+    return cast
+
+
+def get_pose(poses, pose):
+    for p in [pose] + POSE_FALLBACK.get(pose, []):
+        if p in poses: return poses[p]
+    return next(iter(poses.values()))
+
+
+def listener_pose(ep, li, char):
+    lines = ep["lines"]
+    for l in reversed(lines[:li]):
+        if l.get("speaker", "ren") == char: return l["pose"]
+    for l in lines[li:]:
+        if l.get("speaker", "ren") == char: return l["pose"]
+    return "base"
+
+
+_DIM = {}
+
+
+def dimmed(img):
+    if id(img) not in _DIM:
+        from PIL import ImageEnhance
+        rgb = ImageEnhance.Brightness(img.convert("RGB")).enhance(.8)
+        rgb.putalpha(img.getchannel("A"))
+        _DIM[id(img)] = rgb
+    return _DIM[id(img)]
 
 
 def background():
@@ -480,7 +703,7 @@ def caption_words(cap):
     return out
 
 
-def draw_caption(d, cap, t, dur):
+def draw_caption(d, cap, t, dur, cy=CAP_Y):
     words = caption_words(cap)
     f = F_black(66); space = d.textlength(" ", font=f)
     lines, cur, cw = [], [], 0
@@ -491,7 +714,7 @@ def draw_caption(d, cap, t, dur):
         cur.append((w, hl, ww)); cw += (space if len(cur) > 1 else 0) + ww
     lines.append((cur, cw))
     nchar = sum(len(w) + 1 for w, _ in words); seen = 0
-    y = CAP_Y - (len(lines) - 1) * 42
+    y = cy - (len(lines) - 1) * 42
     for ln, lw in lines:
         x = W / 2 - lw / 2
         for w, hl, ww in ln:
@@ -509,7 +732,11 @@ def draw_caption(d, cap, t, dur):
 SPOTS = {
     "C": (540, 1960, 1.0, 0), "R": (790, 1990, .82, -4), "L": (290, 1990, .82, 4),
     "CU": (540, 2430, 1.62, 0), "CUL": (610, 2300, 1.42, -7), "CUR": (470, 2300, 1.42, 7),
+    # two-character shots: S = speaking (forward), L = listening (back, smaller)
+    "RS": (750, 1990, .86, -3), "RL": (820, 2040, .70, -2),
+    "LS": (330, 1990, .86, 3), "LL": (260, 2040, .70, 2),
 }
+HOME = {"ren": ("RS", "RL"), "mika": ("LS", "LL")}   # (speaking spot, listening spot)
 # scene -> (spot, entrance, action while talking)
 BLOCKING = {
     "hook": ("C", "dash", ""), "hook2": ("CU", "zoom", "lean"), "mass": ("R", "hop", ""),
@@ -521,16 +748,43 @@ BLOCKING = {
 ENTER = .42  # seconds an entrance takes
 
 
-def ren_state(ep, li, lt, dur):
-    """Ren's (x, bottom, scale, rot, squash) for line li at lt seconds into it."""
-    ln = ep["lines"][li]
-    spot, enter, act = BLOCKING.get(ln["scene"], ("C", "hop", ""))
-    if ln.get("move"): spot, enter, act = (ln["move"] + ["", "", ""])[:3]
+def cast_of(ep):
+    return list(ep.get("cast", {"ren": {}}).keys())
+
+
+def spot_for(ep, i, char):
+    """(spot, entrance, action) for `char` on line i, or None when off screen."""
+    ln = ep["lines"][i]
+    multi = len(cast_of(ep)) > 1
+    if ln.get("speaker", "ren") == char:
+        if ln.get("move"): return tuple((ln["move"] + ["", "", ""])[:3])
+        return (HOME[char][0], "hop", "") if multi else BLOCKING.get(ln["scene"], ("C", "hop", ""))
+    if multi and any(l.get("speaker", "ren") == char for l in ep["lines"][:i + 1]):
+        return (HOME[char][1], "hop", "")
+    return None
+
+
+def ren_state(ep, li, lt, dur, char="ren"):
+    """A character's (x, bottom, scale, rot, squash) on line li at lt seconds into it (None = off screen)."""
+    cur = spot_for(ep, li, char)
+    if cur is None: return None
+    spot, enter, act = cur
+    prev = spot_for(ep, li - 1, char) if li else None
+    multi = len(cast_of(ep)) > 1
+    if multi and prev is not None and prev[0] == spot and enter == "hop":
+        enter = "stay"
+    if multi and prev is None and li > 0:
+        enter = "enter_side"
     x1, b1, s1, r1 = SPOTS[spot]
-    prev = BLOCKING.get(ep["lines"][li - 1]["scene"], ("C",))[0] if li else "C"
-    x0, b0, s0, r0 = SPOTS[prev]
+    x0, b0, s0, r0 = SPOTS[prev[0] if prev else "C"]
     q = clamp(lt / ENTER)
-    if enter == "dash":
+    if enter == "stay":
+        x0, b0, s0, r0 = x1, b1, s1, r1
+        p = 1.0
+    elif enter == "enter_side":
+        x0, b0, s0, r0 = (-450 if x1 < W / 2 else W + 450), b1, s1, 0
+        p = ease_out(q)
+    elif enter == "dash":
         x0, b0, s0, r0 = 1600, b1, s1, -15
         p = ease_out(q)
     elif enter == "jump":
@@ -593,7 +847,7 @@ def render(ep_path, out_mp4, stills=False):
     audio, starts, durs, total, env = build_audio(ep, models)
     wav = os.path.splitext(out_mp4)[0] + ".wav"
     sf.write(wav, audio, SR)
-    poses, bg = load_ren(), background()
+    cast, bg = load_cast(ep), background()
     nf = len(env)
     import imageio_ffmpeg
     ff = imageio_ffmpeg.get_ffmpeg_exe()
@@ -624,23 +878,38 @@ def render(ep_path, out_mp4, stills=False):
         # lesson card
         rrect(d, (PANEL[0] + 10, PANEL[1] + 14, PANEL[2] + 10, PANEL[3] + 14), 40, (0, 0, 0, 90))
         rrect(d, PANEL, 40, (255, 255, 255, 245), (*INK, 255), 6)
-        scene(d, frame, ln["scene"], lt, dur, ep)
-        # Ren
-        imgs = poses[ln["pose"]]
+        scene(d, frame, ln["scene"], lt, dur, ep, ln)
+        # characters: listener(s) first (behind, dimmed), speaker on top
+        spk = ln.get("speaker", "ren")
         talking = sm > .28 and lt < dur
-        ren = imgs.get("open") if (talking and "open" in imgs and (fi // 3) % 2 == 0) else imgs["closed"]
-        st = ren_state(ep, li, lt, dur)
-        # anime afterimages when he moves fast
-        trail = []
-        for k in (1, 2, 3):
-            pt = lt - .04 * k
-            if pt < 0: break
-            trail.append(ren_state(ep, li, pt, dur))
-        if trail and (abs(trail[0][0] - st[0]) + abs(trail[0][1] - st[1]) > 16 or abs(trail[0][2] - st[2]) > .025):
-            for k, gs in reversed(list(enumerate(trail))):
-                draw_ren(frame, ren, gs, sm, t, ghost=((90, 230, 255) if k % 2 == 0 else (255, 90, 200), .42 - .12 * k))
-        draw_ren(frame, ren, st, sm, t)
-        draw_caption(d, ln["caption"], lt, dur)
+        multi = len(cast_of(ep)) > 1
+        order = sorted(cast_of(ep), key=lambda c: c == spk)
+        for ch in order:
+            if not cast.get(ch): continue                    # no art yet for this character
+            st = ren_state(ep, li, lt, dur, ch)
+            if st is None: continue
+            speaking = ch == spk
+            imgs = get_pose(cast[ch], ln["pose"] if speaking else listener_pose(ep, li, ch))
+            ren = imgs.get("open") if (speaking and talking and "open" in imgs and (fi // 3) % 2 == 0) else imgs["closed"]
+            if multi and not speaking: ren = dimmed(ren)
+            amp = sm if speaking else 0.0
+            tt = t + (0 if ch == "ren" else 1.9)            # de-sync idle sway between characters
+            trail = []
+            for k in (1, 2, 3):
+                pt = lt - .04 * k
+                if pt < 0: break
+                trail.append(ren_state(ep, li, pt, dur, ch))
+            if trail and trail[0] and (abs(trail[0][0] - st[0]) + abs(trail[0][1] - st[1]) > 16 or abs(trail[0][2] - st[2]) > .025):
+                for k, gs in reversed(list(enumerate(trail))):
+                    if gs: draw_ren(frame, ren, gs, amp, tt, ghost=((90, 230, 255) if k % 2 == 0 else (255, 90, 200), .42 - .12 * k))
+            draw_ren(frame, ren, st, amp, tt)
+        if multi:   # speaker name tag above the caption
+            nm = ep["cast"][spk].get("name", spk.upper())
+            colr = {"ren": (YELLOW, INK), "mika": ((255, 110, 170), WHITE)}.get(spk, (WHITE, INK))
+            tw = d.textlength(nm, font=F_title(46))
+            rrect(d, (W / 2 - tw / 2 - 26, 831, W / 2 + tw / 2 + 26, 879), 24, colr[0], BLACK, 4)
+            text(d, (W / 2, 856), nm, F_title(44), colr[1])
+        draw_caption(d, ln["caption"], lt, dur, cy=950 if multi else CAP_Y)
         # FX
         if "flash" in fxs and lt < .2:
             frame.alpha_composite(Image.new("RGBA", (W, H), (255, 255, 255, int(210 * (1 - lt / .2)))))
