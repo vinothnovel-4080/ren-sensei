@@ -2,3 +2,5 @@ out/
 *.wav
 models/
 __pycache__/
+.pyenv/
+characters/incoming/
