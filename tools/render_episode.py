@@ -511,7 +511,25 @@ def sk_comment5(d, img, t, dur, ln):
     d.polygon([(CX - 30, ay - 25), (CX + 30, ay - 25), (CX, ay + 15)], fill=RED)
 
 
-SKIT_SCENES = {"title5": sk_title5, "stage": sk_stage, "comment5": sk_comment5}
+def sk_coldopen(d, img, t, dur, ln):
+    px, py = CX, 470
+    jx = 9 * math.sin(t * 70) * (1 if t < .9 else 0)          # phone vibrating
+    glow = int(120 + 100 * abs(math.sin(t * 9)))
+    d.ellipse((px - 260, py - 260, px + 260, py + 260), fill=(255, 80, 80, glow // 3))
+    rrect(d, (px - 150 + jx, py - 250, px + 150 + jx, py + 250), 38, INK)
+    rrect(d, (px - 132 + jx, py - 225, px + 132 + jx, py + 225), 24, (230, 60, 70))
+    text(d, (px + jx, py - 150), "10:45", F_black(54), WHITE)
+    s = pop(t, 0, .25)
+    if s > 0:
+        rrect(d, (px - 250 * s, py - 50 * s, px + 250 * s, py + 50 * s), 26, WHITE, INK, 5)
+        text(d, (px, py - 12), "RESULTS ARE OUT!", F_black(40 * s), RED)
+        text(d, (px, py + 26), "Tap to check your marks", F_bold(24 * s), (90, 90, 120))
+    for i, (bx, by, rot) in enumerate(((210, 300, -1), (870, 330, 1), (230, 690, 1), (850, 660, -1))):
+        if (int(t * 8) + i) % 2 == 0:
+            text(d, (bx, by), "BZZT!", F_title(70), YELLOW, 6, INK)
+
+
+SKIT_SCENES = {"title5": sk_title5, "stage": sk_stage, "comment5": sk_comment5, "coldopen": sk_coldopen}
 
 
 # ---------------------------------------------------------------- audio
@@ -545,7 +563,8 @@ SCENE_SFX = {
     "solid": [(0.0, "pop")], "liquid": [(0.0, "pop")], "gas": [(0.0, "whoosh")],
     "exam": [("78%", "thud")], "save": [(0.0, "pop"), (0.2, "whoosh")], "next": [(0.0, "whoosh"), (0.5, "thud")],
     # skit graphics (looked up by line "gfx" first, then "scene")
-    "title5": [(-0.5, "whoosh")] + [(0.5 + .15 * i, "pop") for i in range(5)], "title5_hold": [],
+    "coldopen": [(0.0, "buzz"), (0.22, "buzz"), (0.44, "buzz")],
+    "title5": [(-0.3, "whoosh")] + [(0.5 + .15 * i, "pop") for i in range(5)], "title5_hold": [],
     "notify": [(0.15, "ding"), ("50%", "thud")], "notify_hold": [(0.0, "pop")],
     "panic": [(0.1, "buzz"), ("30%", "pop"), ("50%", "pop"), ("70%", "pop")],
     "deal": [(0.0, "pop")], "deal_hold": [("35%", "thud")],
@@ -581,7 +600,7 @@ def music(n):
 
 def build_audio(ep, models):
     kk = ren_voice.load(models)
-    lead, gap, tail = 0.6, 0.28, 1.0
+    lead, gap, tail = ep.get("lead", 0.6), ep.get("gap", 0.28), ep.get("tail", 1.0)
     clips, starts, t = [], [], lead
     presets = {c: os.path.join(ROOT, v["voice"]) for c, v in ep.get("cast", {}).items() if v.get("voice")}
     for ln in ep["lines"]:
@@ -827,6 +846,15 @@ def ren_state(ep, li, lt, dur, char="ren"):
     return x, b, s, r, sq
 
 
+CHAR_SCALE = {"mika": .85}   # Mika's art is framed tighter than Ren's
+
+
+def sized(st, ch):
+    if st is None: return None
+    x, b, s, r, sq = st
+    return x, b, s * CHAR_SCALE.get(ch, 1.0), r, sq
+
+
 def draw_ren(frame, img, st, sm, t, ghost=None):
     x, b, s, r, sq = st
     r += 1.3 * math.sin(t * 1.7)                     # idle sway
@@ -891,7 +919,7 @@ def render(ep_path, out_mp4, stills=False):
         order = sorted(cast_of(ep), key=lambda c: c == spk)
         for ch in order:
             if not cast.get(ch): continue                    # no art yet for this character
-            st = ren_state(ep, li, lt, dur, ch)
+            st = sized(ren_state(ep, li, lt, dur, ch), ch)
             if st is None: continue
             speaking = ch == spk
             imgs = get_pose(cast[ch], ln["pose"] if speaking else listener_pose(ep, li, ch))
@@ -903,7 +931,7 @@ def render(ep_path, out_mp4, stills=False):
             for k in (1, 2, 3):
                 pt = lt - .04 * k
                 if pt < 0: break
-                trail.append(ren_state(ep, li, pt, dur, ch))
+                trail.append(sized(ren_state(ep, li, pt, dur, ch), ch))
             if trail and trail[0] and (abs(trail[0][0] - st[0]) + abs(trail[0][1] - st[1]) > 16 or abs(trail[0][2] - st[2]) > .025):
                 for k, gs in reversed(list(enumerate(trail))):
                     if gs: draw_ren(frame, ren, gs, amp, tt, ghost=((90, 230, 255) if k % 2 == 0 else (255, 90, 200), .42 - .12 * k))
