@@ -25,6 +25,17 @@ OPEN = "Edit only the mouth: open it as if in the middle of saying a word, a cle
 
 # (output name, kind, input, seed, prompt) -- in priority order
 JOBS = [
+    # night 2 (2026-11-29)
+    ("ren_shock.png", "kontext", os.path.join(CH, "ren_base_closed.png"), 7,
+     "Change his pose: eyebrows raised high, eyes wide, surprised open mouth, one hand raised in mock shock, comedic anime surprise. " + KEEP_REN),
+    ("ren_peace.png", "kontext", os.path.join(CH, "ren_base_closed.png"), 7,
+     "Change his pose: big confident grin, giving a peace sign with one hand toward the viewer. " + KEEP_REN),
+    ("mika_pray.png", "kontext", os.path.join(CH, "mika_reference.png"), 7,
+     "Change her pose: hands pressed together in front of her chest, eyes squeezed shut, begging, mouth closed. " + KEEP_MIKA),
+    ("mika_nervous_open_raw.png", "kontext", os.path.join(CH, "mika_nervous.png"), 7, OPEN),
+    ("ren_glasses_open_raw.png", "kontext", os.path.join(CH, "ren_glasses.png"), 7, OPEN),
+    ("ren_smug_open_raw.png", "kontext", os.path.join(CH, "ren_smug.png"), 7, OPEN),
+    # night 1 (done 2026-11-28; skipped when the files exist)
     ("ren_explain_open.png", "kontext", os.path.join(CH, "ren_explain_closed.png"), 7, OPEN),
     ("ren_point_open.png", "kontext", os.path.join(CH, "ren_point_closed.png"), 7, OPEN),
     ("mika_design_a.png", "t2i", None, 21, MIKA),

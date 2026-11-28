@@ -44,7 +44,7 @@ existing anime characters, names, art, logos or music.
 
 ## Status
 - [x] Character design: Ren Sensei (`characters/ren_reference.png`)
-- [ ] Pose sheet (8 images): 4 done (explain, point, smug, glasses), made with FLUX.1 Kontext via `tools/gen_pose.py`
+- [x] Pose sheet: Ren explain/point (+open mouths), smug, glasses; Mika nervous/panic/happy. Night 2 queued: Ren shock/peace, Mika pray, more open mouths (`tools/night_batch.py`)
 - [x] Ren's voice: Kokoro blend 60% am_puck + 40% am_fenrir, +2 semitones, speed 1.12 (`characters/ren_voice.json`, `tools/ren_voice.py`)
-- [ ] Episode 1 script, then a preview render
+- [x] Episode 1 "What is Matter?" + skit sk01 "5 Stages of Opening Your Exam Result" (Ren + Mika), cover + post kit
 - [ ] Decide where it posts (Puzzle Twister account or a new one)
