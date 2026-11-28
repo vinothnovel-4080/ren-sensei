@@ -36,11 +36,11 @@ def speak(kokoro, text, blend, speed=1.1, semitones=2.0):
 PRESET = os.path.join(os.path.dirname(__file__), "..", "characters", "ren_voice.json")
 
 
-def speak_preset(kokoro, text, preset_path=PRESET, speed=None):
+def speak_preset(kokoro, text, preset_path=PRESET, speed=None, factor=1.0):
     """A character's fixed voice (characters/<name>_voice.json); `speed` overrides the preset's pace."""
     import json
     p = json.load(open(preset_path, encoding="utf-8"))
-    return speak(kokoro, text, p["blend"], speed or p["speed"], p["semitones"])
+    return speak(kokoro, text, p["blend"], speed or p["speed"] * factor, p["semitones"])
 
 
 LINE = ("Relax! This one's easy... for me. "

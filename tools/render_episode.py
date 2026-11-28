@@ -433,7 +433,7 @@ def g_panic(d, img, t, dur, hold):
 
 def g_deal(d, img, t, dur, hold):
     rrect(d, (200, 385, 880, 765), 18, (255, 250, 230), INK, 5)
-    lines = ["Dear Universe,", "Just 33 marks.", "I'll study daily.", "  - Mika"]
+    lines = ["Please, please!", "Just pass marks!", "I'll study daily.", "  - Mika"]
     total = sum(len(s) for s in lines)
     shown = total if hold else int(total * clamp(t / (dur * .75)))
     y = 440
@@ -442,7 +442,7 @@ def g_deal(d, img, t, dur, hold):
         if k: text(d, (240, y), s[:k], F_bold(46), INK, anchor="lm")
         if s.startswith("Just") and k == len(s):
             x = 240 + d.textlength("Just ", font=F_bold(46))
-            d.ellipse((x - 14, y - 38, x + d.textlength("33", font=F_bold(46)) + 14, y + 38), outline=RED, width=5)
+            d.ellipse((x - 14, y - 38, x + d.textlength("pass marks", font=F_bold(46)) + 14, y + 38), outline=RED, width=5)
         y += 90
     if hold:
         paste_stamp(img, stamp_img("REJECTED", RED, 96, 14), 600, 600, pop(t, dur * .35, .25))
@@ -481,6 +481,19 @@ def g_reveal(d, img, t, dur, hold, flex=False):
 def sk_stage(d, img, t, dur, ln):
     g = ln.get("gfx", "")
     hold = g.endswith("_hold"); g = g.replace("_hold", "")
+    if g == "":   # Ren announces the stage: big title card
+        n = ln.get("stage", 1); col = STAGE_COL.get(n, BLUE)
+        s = pop(t, 0, .4)
+        if s > 0:
+            d.ellipse((CX - 115 * s, 420 - 115 * s, CX + 115 * s, 420 + 115 * s), fill=col, outline=INK, width=8)
+            text(d, (CX, 428), str(n), F_title(170 * s), WHITE, 6, INK)
+        text(d, (CX, 220), "STAGE", F_black(56), INK)
+        text(d, (CX, 650), ln.get("label", ""), F_title(150 * pop(t, .2, .4)), col, 9, INK)
+        for i in range(5):
+            on = i + 1 <= n
+            x = 380 + 80 * i
+            d.ellipse((x - 14, 788 - 14, x + 14, 788 + 14), fill=STAGE_COL[i + 1] if on else (210, 210, 220), outline=INK, width=3)
+        return
     if g not in ("reveal", "flex"):
         stage_header(d, t, ln)
     else:
@@ -567,7 +580,7 @@ SCENE_SFX = {
     "title5": [(-0.3, "whoosh")] + [(0.5 + .15 * i, "pop") for i in range(5)], "title5_hold": [],
     "notify": [(0.15, "ding"), ("50%", "thud")], "notify_hold": [(0.0, "pop")],
     "panic": [(0.1, "buzz"), ("30%", "pop"), ("50%", "pop"), ("70%", "pop")],
-    "deal": [(0.0, "pop")], "deal_hold": [("35%", "thud")],
+    "": [(0.0, "whoosh"), (0.12, "pop")], "deal": [(0.0, "pop")], "deal_hold": [("35%", "thud")],
     "loading": [(0.0, "pop"), ("85%", "ding")],
     "reveal": [(0.0, "whoosh"), (0.65, "ding"), (0.7, "pop")], "flex": [(0.0, "ding")],
     "comment5": [(0.2 + .2 * i, "pop") for i in range(5)],
@@ -604,8 +617,8 @@ def build_audio(ep, models):
     clips, starts, t = [], [], lead
     presets = {c: os.path.join(ROOT, v["voice"]) for c, v in ep.get("cast", {}).items() if v.get("voice")}
     for ln in ep["lines"]:
-        a, _ = ren_voice.speak_preset(kk, ln["say"], presets.get(ln.get("speaker", "ren"), ren_voice.PRESET), ln.get("speed"))
-        clips.append(a); starts.append(t); t += len(a) / SR + gap
+        a, _ = ren_voice.speak_preset(kk, ln["say"], presets.get(ln.get("speaker", "ren"), ren_voice.PRESET), ln.get("speed"), ep.get("voice_speed", 1.0))
+        clips.append(a); starts.append(t); t += max(len(a) / SR, ep.get("min_line", 0)) + gap
     total = t - gap + tail
     n = int(total * SR)
     voice = np.zeros(n)
@@ -630,7 +643,7 @@ def build_audio(ep, models):
     hop = SR // FPS
     env = np.array([np.sqrt(np.mean(voice[i * hop:(i + 1) * hop] ** 2) + 1e-12) for i in range(nf)])
     env = np.clip(env / (np.percentile(env, 95) + 1e-6), 0, 1)
-    durs = [len(a) / SR for a in clips]
+    durs = [max(len(a) / SR, ep.get("min_line", 0)) for a in clips]
     return mix.astype(np.float32), starts, durs, total, env
 
 
