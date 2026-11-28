@@ -8,9 +8,11 @@
     "mika": {"name": "MIKA", "voice": "characters/mika_voice.json"}
   },
   "lines": [
-    {"speaker": "ren", "say": "Mika's about to open her exam result. Watch the five stages.", "pose": "point", "scene": "title5",
-     "fx": ["punch", "flash", "speedlines"], "move": ["C", "dash", ""],
-     "caption": "5 stages of opening your *EXAM RESULT*"},
+    {"speaker": "ren", "say": "Five stages... of opening your exam result!", "pose": "point", "scene": "title5",
+     "fx": ["punch", "flash", "speedlines"], "move": ["C", "dash", ""], "speed": 1.0,
+     "caption": "*5 STAGES* of opening your *EXAM RESULT*"},
+    {"speaker": "ren", "say": "Mika. You're up.", "pose": "explain", "scene": "title5", "hold": true, "speed": 1.0,
+     "caption": "*MIKA*, you're up!"},
 
     {"speaker": "mika", "say": "Results are out? Nope. Fake news. I'm not checking!", "pose": "nervous", "scene": "stage",
      "stage": 1, "label": "DENIAL", "gfx": "notify", "fx": ["punch"],

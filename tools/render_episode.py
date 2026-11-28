@@ -370,6 +370,7 @@ def confetti(d, cx, cy, t, n=46, seed=3):
 
 
 def sk_title5(d, img, t, dur, ln):
+    if ln.get("hold"): t = 5.0
     text(d, (CX, 330), "5 STAGES", F_title(200 * pop(t, 0, .45)), YELLOW, 12, INK)
     text(d, (CX, 480), "of opening your", F_black(54), INK)
     text(d, (CX, 590), "EXAM RESULT", F_title(130 * pop(t, .25, .4)), RED, 8, WHITE)
@@ -544,7 +545,7 @@ SCENE_SFX = {
     "solid": [(0.0, "pop")], "liquid": [(0.0, "pop")], "gas": [(0.0, "whoosh")],
     "exam": [("78%", "thud")], "save": [(0.0, "pop"), (0.2, "whoosh")], "next": [(0.0, "whoosh"), (0.5, "thud")],
     # skit graphics (looked up by line "gfx" first, then "scene")
-    "title5": [(0.0, "whoosh")] + [(0.5 + .15 * i, "pop") for i in range(5)],
+    "title5": [(-0.5, "whoosh")] + [(0.5 + .15 * i, "pop") for i in range(5)], "title5_hold": [],
     "notify": [(0.15, "ding"), ("50%", "thud")], "notify_hold": [(0.0, "pop")],
     "panic": [(0.1, "buzz"), ("30%", "pop"), ("50%", "pop"), ("70%", "pop")],
     "deal": [(0.0, "pop")], "deal_hold": [("35%", "thud")],
@@ -580,11 +581,11 @@ def music(n):
 
 def build_audio(ep, models):
     kk = ren_voice.load(models)
-    lead, gap, tail = 0.35, 0.28, 1.0
+    lead, gap, tail = 0.6, 0.28, 1.0
     clips, starts, t = [], [], lead
     presets = {c: os.path.join(ROOT, v["voice"]) for c, v in ep.get("cast", {}).items() if v.get("voice")}
     for ln in ep["lines"]:
-        a, _ = ren_voice.speak_preset(kk, ln["say"], presets.get(ln.get("speaker", "ren"), ren_voice.PRESET))
+        a, _ = ren_voice.speak_preset(kk, ln["say"], presets.get(ln.get("speaker", "ren"), ren_voice.PRESET), ln.get("speed"))
         clips.append(a); starts.append(t); t += len(a) / SR + gap
     total = t - gap + tail
     n = int(total * SR)
@@ -594,13 +595,16 @@ def build_audio(ep, models):
     fx = np.zeros(n)
     for ln, s, a in zip(ep["lines"], starts, clips):
         dur = len(a) / SR
-        for spec, kind in SCENE_SFX.get(ln.get("gfx"), SCENE_SFX.get(ln["scene"], [])):
-            i = int((s + when(spec, dur)) * SR); clip = sfx(kind)
+        for spec, kind in SCENE_SFX.get(ln.get("gfx"), SCENE_SFX.get(ln["scene"] + ("_hold" if ln.get("hold") else ""), [])):
+            i = max(0, int((s + when(spec, dur)) * SR)); clip = sfx(kind)
             if i < n: fx[i:i + len(clip)] += clip[:n - i]
-        if "speedlines" in ln.get("fx", []) or "punch" in ln.get("fx", []):
+        if ("speedlines" in ln.get("fx", []) or "punch" in ln.get("fx", [])) and s > 1:
             i = int(s * SR); clip = sfx("thud") * .5
             fx[i:i + len(clip)] += clip[:n - i]
-    mix = voice * 0.9 + fx * 0.55 + music(n)
+    win = int(SR * .12)
+    venv = np.convolve(np.abs(voice), np.ones(win) / win, mode="same")
+    duck = 1 - .65 * np.clip(venv / (np.percentile(venv, 90) + 1e-6), 0, 1)
+    mix = voice * 0.95 + (fx * 0.5 + music(n) * .8) * duck
     mix = mix / max(1e-6, np.abs(mix).max()) * 0.97
     # per-frame voice loudness (for talking bob / mouth flaps)
     nf = int(total * FPS)
@@ -849,6 +853,7 @@ def render(ep_path, out_mp4, stills=False):
     sf.write(wav, audio, SR)
     cast, bg = load_cast(ep), background()
     nf = len(env)
+    if UNTIL: nf = min(nf, int(UNTIL * FPS))
     import imageio_ffmpeg
     ff = imageio_ffmpeg.get_ffmpeg_exe()
     proc = None
@@ -909,7 +914,7 @@ def render(ep_path, out_mp4, stills=False):
             tw = d.textlength(nm, font=F_title(46))
             rrect(d, (W / 2 - tw / 2 - 26, 831, W / 2 + tw / 2 + 26, 879), 24, colr[0], BLACK, 4)
             text(d, (W / 2, 856), nm, F_title(44), colr[1])
-        draw_caption(d, ln["caption"], lt, dur, cy=950 if multi else CAP_Y)
+        draw_caption(d, ln["caption"], lt, dur, cy=968 if multi else CAP_Y)
         # FX
         if "flash" in fxs and lt < .2:
             frame.alpha_composite(Image.new("RGBA", (W, H), (255, 255, 255, int(210 * (1 - lt / .2)))))
@@ -932,6 +937,8 @@ def render(ep_path, out_mp4, stills=False):
         proc.stdin.close(); proc.wait()
         print("wrote", out_mp4, round(total, 1), "s")
 
+
+UNTIL = next((float(a.split("=")[1]) for a in sys.argv if a.startswith("--until=")), None)
 
 if __name__ == "__main__":
     render(sys.argv[1], sys.argv[2], stills="--stills" in sys.argv)
