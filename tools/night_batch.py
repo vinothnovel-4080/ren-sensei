@@ -35,6 +35,11 @@ JOBS = [
     ("mika_nervous_open_raw.png", "kontext", os.path.join(CH, "mika_nervous.png"), 7, OPEN),
     ("ren_glasses_open_raw.png", "kontext", os.path.join(CH, "ren_glasses.png"), 7, OPEN),
     ("ren_smug_open_raw.png", "kontext", os.path.join(CH, "ren_smug.png"), 7, OPEN),
+    # game-mode extras (only if allowance is left)
+    ("ren_sunglasses.png", "kontext", os.path.join(CH, "ren_base_closed.png"), 7,
+     "Change his pose: dark sunglasses pushed up on his head, cool confident grin, one thumb pointing at himself. " + KEEP_REN),
+    ("mika_controller.png", "kontext", os.path.join(CH, "mika_reference.png"), 7,
+     "Change her pose: holding a generic black game controller with both hands, excited open-mouth grin, leaning forward. " + KEEP_MIKA),
     # night 1 (done 2026-11-28; skipped when the files exist)
     ("ren_explain_open.png", "kontext", os.path.join(CH, "ren_explain_closed.png"), 7, OPEN),
     ("ren_point_open.png", "kontext", os.path.join(CH, "ren_point_closed.png"), 7, OPEN),

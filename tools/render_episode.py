@@ -542,7 +542,221 @@ def sk_coldopen(d, img, t, dur, ln):
             text(d, (bx, by), "BZZT!", F_title(70), YELLOW, 6, INK)
 
 
+# ---------------------------------------------------------------- game-trend scenes (sk02)
+NEON_PINK, NEON_CYAN = (255, 60, 170), (60, 230, 255)
+
+
+def draw_tag(d, t, ln, y=765):
+    if not ln.get("tag"): return
+    s = pop(t, .15, .3)
+    if s <= 0: return
+    f = F_black(36 * s)
+    w = d.textlength(ln["tag"], font=f) / 2 + 30
+    rrect(d, (CX - w, y - 34 * s, CX + w, y + 34 * s), 30, INK)
+    text(d, (CX, y), ln["tag"], f, YELLOW)
+
+
+def controller(d, cx, cy, k=1.0):
+    body = (55, 55, 75)
+    d.rounded_rectangle((cx - 210 * k, cy - 90 * k, cx + 210 * k, cy + 60 * k), int(70 * k), fill=body, outline=INK, width=6)
+    d.ellipse((cx - 250 * k, cy - 40 * k, cx - 110 * k, cy + 140 * k), fill=body, outline=INK, width=6)
+    d.ellipse((cx + 110 * k, cy - 40 * k, cx + 250 * k, cy + 140 * k), fill=body, outline=INK, width=6)
+    d.rounded_rectangle((cx - 200 * k, cy - 80 * k, cx + 200 * k, cy + 50 * k), int(60 * k), fill=body)
+    # d-pad
+    x, y = cx - 130 * k, cy - 10 * k
+    d.rectangle((x - 14 * k, y - 42 * k, x + 14 * k, y + 42 * k), fill=(20, 20, 30))
+    d.rectangle((x - 42 * k, y - 14 * k, x + 42 * k, y + 14 * k), fill=(20, 20, 30))
+    # face buttons
+    for (dx, dy, col) in ((0, -40, GREEN), (40, 0, RED), (0, 40, BLUE), (-40, 0, YELLOW)):
+        d.ellipse((cx + 130 * k + dx * k - 17 * k, cy - 10 * k + dy * k - 17 * k, cx + 130 * k + dx * k + 17 * k, cy - 10 * k + dy * k + 17 * k),
+                  fill=col, outline=INK, width=3)
+    for dx in (-55, 55):
+        d.ellipse((cx + dx * k - 30 * k, cy + 30 * k, cx + dx * k + 30 * k, cy + 90 * k), fill=(30, 30, 40), outline=INK, width=4)
+
+
+def sk_game_hype(d, img, t, dur, ln):
+    hold = ln.get("hold")
+    tt = 5.0 if hold else t
+    rrect(d, (CX - 170, 195, CX + 170, 250), 28, NEON_PINK)
+    text(d, (CX, 223), "NOW PLAYING", F_black(34), WHITE)
+    text(d, (CX, 330), "GTA 6 IS OUT!", F_title(130 * pop(tt, 0, .4)), YELLOW, 9, INK)
+    bob = 8 * math.sin(t * 5)
+    controller(d, CX, 560 + bob, pop(tt, .15, .4))
+    if not hold and t < 2.5:
+        confetti(d, CX, 500, t + .05, n=36, seed=11)
+    if hold:
+        paste_stamp(img, stamp_img("STUDY MODE: ON", RED, 84, -8), CX, 600, pop(t, .5, .25))
+
+
+def sk_speedo(d, img, t, dur, ln):
+    hold = ln.get("hold")
+    cx, cy, R = CX, 560, 250
+    text(d, (CX, 220), "SPEEDOMETER", F_black(44), INK)
+    d.pieslice((cx - R, cy - R, cx + R, cy + R), 180, 360, fill=(30, 30, 50), outline=INK, width=8)
+    for i in range(0, 161, 20):
+        a = math.radians(180 + i / 160 * 180)
+        r0 = R - 34
+        d.line([(cx + r0 * math.cos(a), cy + r0 * math.sin(a)), (cx + (R - 8) * math.cos(a), cy + (R - 8) * math.sin(a))], fill=WHITE, width=5)
+        text(d, (cx + (R - 70) * math.cos(a), cy + (R - 70) * math.sin(a)), str(i), F_bold(28), WHITE)
+    v = 100 if hold else 100 * ease_back(clamp(t / .9))
+    a = math.radians(180 + v / 160 * 180)
+    d.line([(cx, cy), (cx + (R - 50) * math.cos(a), cy + (R - 50) * math.sin(a))], fill=RED, width=12)
+    d.ellipse((cx - 22, cy - 22, cx + 22, cy + 22), fill=RED, outline=INK, width=4)
+    rrect(d, (cx - 130, cy + 30, cx + 130, cy + 110), 20, INK)
+    text(d, (cx, cy + 70), f"{int(v)} km/h", F_black(52), NEON_CYAN)
+    draw_tag(d, t, ln)
+
+
+def arrow_up(d, cx, cy, s, col):
+    d.polygon([(cx, cy - 40 * s), (cx + 30 * s, cy + 25 * s), (cx, cy + 10 * s), (cx - 30 * s, cy + 25 * s)], fill=col, outline=INK)
+
+
+def sk_minimap(d, img, t, dur, ln):
+    x0, y0, x1, y1 = 250, 210, 830, 680
+    rrect(d, (x0, y0, x1, y1), 30, (40, 70, 60), INK, 8)
+    for rx in (380, 540, 700):
+        d.line([(rx, y0 + 10), (rx, y1 - 10)], fill=(120, 130, 140), width=22)
+    for ry in (330, 500):
+        d.line([(x0 + 10, ry), (x1 - 10, ry)], fill=(120, 130, 140), width=22)
+    d.line([(540, y0 + 10), (540, y1 - 10)], fill=(230, 210, 120), width=4)
+    cy = 560 - (90 * ease_out(clamp(t / 1.5)) if not ln.get("hold") else 90) + 6 * math.sin(t * 6)
+    d.ellipse((540 - 46, cy - 46, 540 + 46, cy + 46), fill=(*NEON_CYAN, 90))
+    arrow_up(d, 540, cy, 1.1, NEON_CYAN)
+    d.ellipse((x1 - 75, y0 + 15, x1 - 15, y0 + 75), fill=WHITE, outline=INK, width=4)
+    text(d, (x1 - 45, y0 + 46), "N", F_black(36), RED)
+    rrect(d, (CX - 210, 700, CX + 210, 750), 24, INK)
+    text(d, (CX - 30, 725), "100 km/h", F_black(34), NEON_CYAN)
+    arrow_up(d, CX + 100, 727, .45, YELLOW)
+    text(d, (CX + 160, 725), "N", F_black(34), YELLOW)
+    if ln.get("tag"):
+        draw_tag(d, t, ln, y=785)
+
+
+def sk_lap(d, img, t, dur, ln):
+    cx, cy, a, b = CX, 470, 330, 190
+    d.ellipse((cx - a - 40, cy - b - 40, cx + a + 40, cy + b + 40), fill=(90, 90, 105), outline=INK, width=6)
+    d.ellipse((cx - a + 40, cy - b + 40, cx + a - 40, cy + b - 40), fill=(70, 160, 90), outline=INK, width=6)
+    sx, sy = cx, cy + b
+    for i in range(6):
+        col = WHITE if i % 2 == 0 else BLACK
+        d.rectangle((sx - 8, sy - 40 + i * 13, sx + 8, sy - 27 + i * 13), fill=col)
+    text(d, (sx, sy + 70), "START = FINISH", F_black(30), INK)
+    reveal = ln.get("reveal")
+    if not reveal:
+        ang = math.pi / 2 + (t / 2.6) * 2 * math.pi
+        px, py = cx + a * math.cos(ang), cy + b * math.sin(ang)
+        d.ellipse((px - 22, py - 22, px + 22, py + 22), fill=RED, outline=WHITE, width=4)
+        text(d, (CX, 215), "AVERAGE VELOCITY = ?", F_title(70), INK, 5, WHITE)
+    else:
+        d.ellipse((sx - 22, sy - 22, sx + 22, sy + 22), fill=RED, outline=WHITE, width=4)
+        s = pop(t, 0, .3) if ln.get("speaker") == "ren" else 1.0
+        if s > 0:
+            d.ellipse((cx - 110 * s, cy - 110 * s, cx + 110 * s, cy + 110 * s), fill=RED, outline=INK, width=8)
+            text(d, (cx, cy + 8), "0", F_title(190 * s), WHITE, 6, INK)
+        text(d, (CX, 215), "DISPLACEMENT = 0", F_title(70), RED, 5, WHITE)
+
+
+def sk_examcard(d, img, t, dur, ln):
+    rrect(d, (100, 190, 980, 790), 24, (255, 251, 236), INK, 6)
+    for y in range(300, 790, 70):
+        d.line([(110, y), (970, y)], fill=(170, 200, 235), width=3)
+    d.line([(190, 195), (190, 785)], fill=(235, 120, 120), width=4)
+    lines = ln.get("exam", [])
+    total = sum(len(s) for s in lines)
+    shown = int(total * clamp(t / (dur * .7)))
+    y = 268
+    for s in lines:
+        k = min(len(s), max(0, shown)); shown -= len(s)
+        sub = s.startswith("(")
+        if k: text(d, (215, y), s[:k], F_bold(38 if sub else 44), (90, 90, 130) if sub else INK, anchor="lm")
+        y += 70 if sub else 75
+        if sub: y += 40
+    paste_stamp(img, stamp_img("EXAM READY", RED, 90, 12), 760, 700, pop(t, dur * .78, .25))
+
+
+def sk_comment_word(d, img, t, dur, ln):
+    word = ln.get("word", "YES")
+    text(d, (CX, 250), "GOT IT RIGHT?", F_title(100 * pop(t, 0, .35)), INK, 6, WHITE)
+    s = pop(t, .3, .35) * (1 + .06 * math.sin(t * 7))
+    if s > 0:
+        rrect(d, (CX - 260 * s, 480 - 110 * s, CX + 260 * s, 480 + 110 * s), int(60 * s), NEON_PINK, INK, 8)
+        text(d, (CX, 485), word, F_title(170 * s), WHITE, 8, INK)
+    rrect(d, (CX - 240, 650, CX + 240, 725), 38, INK)
+    text(d, (CX, 688), "COMMENT IT BELOW", F_black(38), YELLOW)
+    ay = 772 + 10 * math.sin(t * 7)
+    d.polygon([(CX - 30, ay - 25), (CX + 30, ay - 25), (CX, ay + 15)], fill=RED)
+
+
+GAME_SCENES = {"game_hype": sk_game_hype, "speedo": sk_speedo, "minimap": sk_minimap, "lap": sk_lap,
+               "examcard": sk_examcard, "comment_word": sk_comment_word}
+
+
+# ---------------------------------------------------------------- neon "sunset city" background (original art)
+def background_neon():
+    g = np.linspace(0, 1, 1260)[:, None]
+    stops = [(0, (22, 6, 52)), (.55, (120, 24, 120)), (.85, (235, 70, 120)), (1, (255, 150, 70))]
+    sky = np.zeros((1260, 3))
+    for (p0, c0), (p1, c1) in zip(stops, stops[1:]):
+        m = ((g[:, 0] >= p0) & (g[:, 0] <= p1))
+        k = ((g[:, 0][m] - p0) / (p1 - p0))[:, None]
+        sky[m] = np.array(c0) * (1 - k) + np.array(c1) * k
+    arr = np.zeros((H, W, 3)); arr[:1260] = sky[:, None, :]; arr[1260:] = (18, 6, 40)
+    bg = Image.fromarray(arr.astype(np.uint8)).convert("RGBA")
+    d = ImageDraw.Draw(bg, "RGBA")
+    r = random.Random(4)
+    for _ in range(90):
+        x, y = r.uniform(0, W), r.uniform(0, 700)
+        s = r.uniform(1, 3); d.ellipse((x - s, y - s, x + s, y + s), fill=(255, 255, 255, r.randint(80, 200)))
+    # retro sun with stripes
+    sun = Image.new("RGBA", (640, 640), (0, 0, 0, 0)); sd = ImageDraw.Draw(sun)
+    for i in range(320):
+        k = i / 320
+        col = (255, int(230 - 130 * k), int(80 + 60 * k), 255)
+        sd.line([(0, i * 2), (640, i * 2)], fill=col, width=2)
+    mask = Image.new("L", (640, 640), 0); md = ImageDraw.Draw(mask); md.ellipse((0, 0, 640, 640), fill=255)
+    for j, y in enumerate(range(360, 640, 44)):
+        md.rectangle((0, y, 640, y + 6 + j * 3), fill=0)
+    sun.putalpha(mask)
+    bg.alpha_composite(sun, (W // 2 - 320, 1260 - 560))
+    # skyline
+    x = -10
+    while x < W:
+        w = r.randint(50, 120); h = r.randint(90, 330)
+        d.rectangle((x, 1260 - h, x + w, 1260), fill=(40, 10, 70))
+        for wy in range(1260 - h + 18, 1250, 30):
+            for wx in range(x + 10, x + w - 10, 22):
+                if r.random() < .35: d.rectangle((wx, wy, wx + 8, wy + 12), fill=r.choice([(60, 230, 255, 200), (255, 90, 190, 200), (255, 220, 120, 180)]))
+        x += w + r.randint(4, 18)
+    # palm trees
+    for base_x, lean in ((90, 1), (990, -1)):
+        pts = [(base_x + lean * (i * 2.2) ** 1.25, 1300 - i * 18) for i in range(32)]
+        d.line(pts, fill=(25, 5, 45), width=26, joint="curve")
+        tx, ty = pts[-1]
+        for k in range(7):
+            ang = -math.pi / 2 + (k - 3) * .5
+            ex, ey = tx + 210 * math.cos(ang) * (1 if k != 3 else .2), ty + 120 * math.sin(ang) + 120
+            mx, my = (tx + ex) / 2, min(ty, ey) - 50
+            d.polygon([(tx, ty), (mx, my), (ex, ey), (mx, my + 34)], fill=(25, 5, 45))
+    # horizon glow line
+    d.rectangle((0, 1256, W, 1264), fill=(255, 90, 190, 230))
+    return bg
+
+
+def neon_ground(t):
+    ov = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(ov)
+    hy, vx = 1262, W / 2
+    for i in range(-14, 15):
+        d.line([(vx, hy), (vx + i * 160, H)], fill=(255, 60, 170, 150), width=3)
+    off = (t * .8) % 1
+    for k in range(14):
+        p = ((k + off) / 14) ** 2
+        y = hy + p * (H - hy)
+        d.line([(0, y), (W, y)], fill=(255, 60, 170, int(60 + 150 * p)), width=3)
+    return ov
+
+
 SKIT_SCENES = {"title5": sk_title5, "stage": sk_stage, "comment5": sk_comment5, "coldopen": sk_coldopen}
+SKIT_SCENES.update(GAME_SCENES)
 
 
 # ---------------------------------------------------------------- audio
@@ -584,6 +798,11 @@ SCENE_SFX = {
     "loading": [(0.0, "pop"), ("85%", "ding")],
     "reveal": [(0.0, "whoosh"), (0.65, "ding"), (0.7, "pop")], "flex": [(0.0, "ding")],
     "comment5": [(0.2 + .2 * i, "pop") for i in range(5)],
+    "game_hype": [(0.0, "ding"), (0.15, "pop")], "game_hype_hold": [(0.5, "thud")],
+    "speedo": [(0.0, "whoosh"), (0.9, "ding")], "speedo_hold": [(0.15, "pop")],
+    "minimap": [(0.0, "pop")], "minimap_hold": [(0.15, "pop")],
+    "lap": [(0.0, "whoosh")], "lap_hold": [], "lap_reveal": [(0.0, "thud")],
+    "examcard": [("78%", "thud")], "comment_word": [(0.3, "pop"), (0.5, "ding")],
 }
 
 
@@ -627,7 +846,7 @@ def build_audio(ep, models):
     fx = np.zeros(n)
     for ln, s, a in zip(ep["lines"], starts, clips):
         dur = len(a) / SR
-        for spec, kind in SCENE_SFX.get(ln.get("gfx"), SCENE_SFX.get(ln["scene"] + ("_hold" if ln.get("hold") else ""), [])):
+        for spec, kind in SCENE_SFX.get(ln.get("gfx"), SCENE_SFX.get(ln["scene"] + ("_reveal" if ln.get("reveal") else "_hold" if ln.get("hold") else ""), [])):
             i = max(0, int((s + when(spec, dur)) * SR)); clip = sfx(kind)
             if i < n: fx[i:i + len(clip)] += clip[:n - i]
         if ("speedlines" in ln.get("fx", []) or "punch" in ln.get("fx", [])) and s > 1:
@@ -892,7 +1111,8 @@ def render(ep_path, out_mp4, stills=False):
     audio, starts, durs, total, env = build_audio(ep, models)
     wav = os.path.splitext(out_mp4)[0] + ".wav"
     sf.write(wav, audio, SR)
-    cast, bg = load_cast(ep), background()
+    neon = ep.get("bg") == "neon"
+    cast, bg = load_cast(ep), (background_neon() if neon else background())
     nf = len(env)
     if UNTIL: nf = min(nf, int(UNTIL * FPS))
     import imageio_ffmpeg
@@ -913,7 +1133,7 @@ def render(ep_path, out_mp4, stills=False):
         fxs = ln.get("fx", [])
         sm = .55 * sm + .45 * env[fi] if fi < len(env) else 0
         frame = bg.copy()
-        frame.alpha_composite(rays(t))
+        frame.alpha_composite(neon_ground(t) if neon else rays(t))
         if "speedlines" in fxs and lt < .7:
             frame.alpha_composite(speedlines(1 - lt / .7))
         d = ImageDraw.Draw(frame, "RGBA")

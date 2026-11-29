@@ -1,0 +1,60 @@
+{
+  "id": "sk02",
+  "title": "GTA 6 is out, so Ren teaches Speed vs Velocity",
+  "class": "Class 9 Physics - Motion",
+  "type": "skit",
+  "bg": "neon",
+  "note": "Trend: GTA 6 launch. Only the game NAME is mentioned (hook, caption, hashtags). No Rockstar characters, art, logos, HUD look or music: every graphic is original.",
+  "lead": 0.15,
+  "gap": 0.45,
+  "tail": 1.0,
+  "min_line": 1.7,
+  "voice_speed": 0.9,
+  "cover": {"main": "SPEED vs VELOCITY", "sub": "GTA 6 PLAYERS, LISTEN UP", "banner": "YOUR LAP = ZERO?!",
+            "hero": "mika_happy", "side": "ren_glasses", "hero_x": 360, "hero_h": 940, "side_h": 880, "bubble_xy": [830, 735], "bubble_r": 165, "bubble": "NO STUDYING\nTODAY!",
+            "footer": "Comment ZERO if you got it right"},
+  "cast": {
+    "ren": {"name": "REN", "voice": "characters/ren_voice.json"},
+    "mika": {"name": "MIKA", "voice": "characters/mika_voice.json"}
+  },
+  "lines": [
+    {"speaker": "mika", "say": "GTA 6 is finally out! No studying today!", "pose": "happy", "scene": "game_hype",
+     "fx": ["flash", "punch"], "move": ["C", "jump", ""],
+     "caption": "*GTA 6* is finally out! No studying today!"},
+
+    {"speaker": "ren", "say": "Fine. Then we'll study... inside your game.", "pose": "smug", "scene": "game_hype", "hold": true,
+     "fx": ["punch", "speedlines"], "move": ["RS", "dash", ""],
+     "caption": "Fine. Then we'll study... *INSIDE YOUR GAME.*"},
+
+    {"speaker": "ren", "say": "Your car's speedometer shows one hundred. Speed, or velocity?", "pose": "point", "scene": "speedo",
+     "caption": "Speedometer shows *100*. Speed or velocity?"},
+    {"speaker": "mika", "say": "Speed! Obviously!", "pose": "happy", "scene": "speedo", "hold": true,
+     "caption": "*SPEED!* Obviously!"},
+    {"speaker": "ren", "say": "Correct. Speed only tells you how fast.", "pose": "explain", "scene": "speedo", "hold": true, "tag": "SPEED = HOW FAST",
+     "caption": "Correct. Speed = *HOW FAST*"},
+
+    {"speaker": "ren", "say": "Now the map says: one hundred, heading north. That's velocity.", "pose": "point", "scene": "minimap",
+     "fx": ["punch"], "caption": "100, heading *NORTH* = velocity"},
+    {"speaker": "mika", "say": "So velocity is speed... plus direction?", "pose": "nervous", "scene": "minimap", "hold": true,
+     "caption": "So velocity is speed *+ DIRECTION?*"},
+    {"speaker": "ren", "say": "Exactly. How fast, and which way.", "pose": "glasses", "scene": "minimap", "hold": true, "tag": "VELOCITY = HOW FAST + WHICH WAY",
+     "fx": ["flash"], "caption": "Exactly. How fast *AND WHICH WAY*"},
+
+    {"speaker": "ren", "say": "Quick test. You drive one full lap and stop where you started. Your average velocity?", "pose": "point", "scene": "lap",
+     "caption": "One full lap, back to the start. *Average velocity?*"},
+    {"speaker": "mika", "say": "Umm... super fast?", "pose": "nervous", "scene": "lap", "hold": true,
+     "caption": "Umm... *SUPER FAST?*"},
+    {"speaker": "ren", "say": "Zero. You ended where you started. No displacement, zero velocity.", "pose": "glasses", "scene": "lap", "hold": true, "reveal": true,
+     "fx": ["punch", "flash", "speedlines"], "caption": "*ZERO.* Same start and end = zero velocity"},
+    {"speaker": "mika", "say": "My mind is blown!", "pose": "panic", "scene": "lap", "hold": true, "reveal": true,
+     "fx": ["shake"], "caption": "My mind is *BLOWN!*"},
+
+    {"speaker": "ren", "say": "Exam line. Speed is distance over time. Velocity is displacement over time.", "pose": "glasses", "scene": "examcard",
+     "exam": ["Speed = distance / time", "(how fast)", "Velocity = displacement / time", "(how fast + which way)"],
+     "caption": "Write *THIS* in your exam"},
+
+    {"speaker": "ren", "say": "Now go play. Comment zero if you got the lap question right!", "pose": "smug", "scene": "comment_word", "word": "ZERO",
+     "fx": ["punch"], "move": ["C", "hop", "hops"],
+     "caption": "Got it right? Comment *ZERO*"}
+  ]
+}

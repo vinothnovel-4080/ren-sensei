@@ -6,7 +6,7 @@ from PIL import Image, ImageDraw, ImageFilter
 
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
-from render_episode import F_title, F_black, F_bold, YELLOW, WHITE, BLACK, INK, RED  # noqa: E402
+from render_episode import F_title, F_black, F_bold, YELLOW, WHITE, BLACK, INK, RED, background_neon  # noqa: E402
 
 W, H = 1080, 1920
 
@@ -43,11 +43,20 @@ def text_rot(img, xy, s, font, fill, stroke, rot):
     img.alpha_composite(im, (int(xy[0] - im.width / 2), int(xy[1] - im.height / 2)))
 
 
+def fit_font(maker, s, size, maxw, stroke):
+    tmp = ImageDraw.Draw(Image.new("RGBA", (1, 1)))
+    while size > 30:
+        l, t, r, b = tmp.textbbox((0, 0), s, font=maker(size), stroke_width=stroke)
+        if r - l <= maxw: break
+        size -= 6
+    return maker(size)
+
+
 def make(ep_path, out):
     ep = json.load(open(ep_path, encoding="utf-8")); c = ep["cover"]
     img = Image.new("RGBA", (W, H), (20, 10, 50, 255)); d = ImageDraw.Draw(img, "RGBA")
     # radial rays behind the hero
-    cx, cy = 470, 1000
+    cx, cy = c.get("hero_x", 470), 1000
     for i in range(24):
         a = i * 2 * math.pi / 24
         col = (255, 70, 90, 255) if i % 2 == 0 else (255, 150, 40, 255)
@@ -56,14 +65,16 @@ def make(ep_path, out):
     vign = Image.new("L", (W, H), 0); ImageDraw.Draw(vign).ellipse((-500, -250, W + 500, H + 250), fill=255)
     vign = vign.filter(ImageFilter.GaussianBlur(160))
     dark = Image.new("RGBA", (W, H), (20, 10, 50, 255)); img = Image.composite(img, dark, vign)
+    if ep.get("bg") == "neon":
+        img = background_neon()
     d = ImageDraw.Draw(img, "RGBA")
     for y in range(0, H, 40):
         for x in range((y // 40) % 2 * 20, W, 40):
             d.ellipse((x - 3, y - 3, x + 3, y + 3), fill=(255, 255, 255, 28))
     # side character (smaller, right) then hero (big, left/centre)
-    side = outline(fit_h(cut(c["side"]), 820), 8, WHITE)
+    side = outline(fit_h(cut(c["side"]), c.get("side_h", 820)), 8, WHITE)
     img.alpha_composite(side, (W - side.width + 120, 1640 - side.height + 60))
-    hero = outline(fit_h(cut(c["hero"]), 1080), 10, WHITE)
+    hero = outline(fit_h(cut(c["hero"]), c.get("hero_h", 1080)), 10, WHITE)
     img.alpha_composite(hero, (cx - hero.width // 2, 1660 - hero.height + 40))
     fade = Image.new("RGBA", (W, H), (0, 0, 0, 0)); fd = ImageDraw.Draw(fade)
     for y in range(1560, H):
@@ -71,19 +82,21 @@ def make(ep_path, out):
     img.alpha_composite(fade)
     d = ImageDraw.Draw(img, "RGBA")
     # speech burst near the hero's head
-    burst(d, 800, 760, 140, 200, 12, YELLOW)
-    for k, line in enumerate(c["bubble"].split("\n")):
-        d.text((800, 735 + k * 52), line, font=F_black(44), fill=INK, anchor="mm")
+    bx, by = c.get("bubble_xy", (800, 760)); br = c.get("bubble_r", 200)
+    burst(d, bx, by, br * .7, br, 12, YELLOW)
+    lines = c["bubble"].split("\n"); fs = int(44 * br / 200)
+    for k, line in enumerate(lines):
+        d.text((bx, by - (len(lines) - 1) * fs * .6 + k * fs * 1.2), line, font=F_black(fs), fill=INK, anchor="mm")
     # brand chip + title
     d.rounded_rectangle((W / 2 - 170, 300, W / 2 + 170, 360), 30, fill=YELLOW, outline=BLACK, width=5)
     d.text((W / 2, 331), "REN SENSEI", font=F_title(48), fill=INK, anchor="mm")
-    text_rot(img, (W / 2, 470), c["main"], F_title(210), YELLOW, 14, 4)
-    text_rot(img, (W / 2, 600), c["sub"], F_black(54), WHITE, 9, 4)
+    text_rot(img, (W / 2, 470), c["main"], fit_font(F_title, c["main"], 210, 960, 14), YELLOW, 14, 4)
+    text_rot(img, (W / 2, 600), c["sub"], fit_font(F_black, c["sub"], 54, 960, 9), WHITE, 9, 4)
     # bottom banner
     d = ImageDraw.Draw(img, "RGBA")
     d.polygon([(30, 1460), (W - 30, 1430), (W - 50, 1590), (50, 1610)], fill=RED, outline=BLACK)
     d.line([(30, 1460), (W - 30, 1430), (W - 50, 1590), (50, 1610), (30, 1460)], fill=BLACK, width=8)
-    text_rot(img, (W / 2, 1522), c["banner"], F_title(98), WHITE, 8, 1.5)
+    text_rot(img, (W / 2, 1522), c["banner"], fit_font(F_title, c["banner"], 98, 940, 8), WHITE, 8, 1.5)
     if c.get("footer"):
         d = ImageDraw.Draw(img, "RGBA")
         d.text((W / 2, 1770), c["footer"], font=F_black(46), fill=YELLOW, anchor="mm", stroke_width=4, stroke_fill=BLACK)
