@@ -1,0 +1,49 @@
+name: Post Ren Sensei reels
+
+# Checks every 10 minutes in the evening (IST) and posts whatever posts/schedule.json says is due.
+# A post is published only when "approved": true, never twice, and up to 3 hours late at most
+# (GitHub's cron can run late). Run it by hand with "dry_run" to see the proof without posting.
+on:
+  schedule:
+    - cron: "*/10 12-17 * * *"   # 17:30 - 23:20 IST
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Only show the proof (what would be posted + token check), don't post"
+        type: boolean
+        default: true
+      post_id:
+        description: "Post this id now (e.g. sk02). Leave empty to post whatever is due."
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ren-instagram-post
+  cancel-in-progress: false
+
+env:
+  INSTAGRAM_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_ACCESS_TOKEN }}
+  IG_USER_ID: ${{ secrets.IG_USER_ID }}
+  MEDIA_BASE_URL: ${{ vars.MEDIA_BASE_URL || format('https://{0}.github.io/{1}', github.repository_owner, github.event.repository.name) }}
+  GRAPH_BASE: ${{ vars.GRAPH_BASE }}
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Proof only
+        if: github.event_name == 'workflow_dispatch' && inputs.dry_run
+        run: python tools/post_reel.py --dry-run | tee proof.txt && { echo '```'; cat proof.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Post what's due
+        if: "!(github.event_name == 'workflow_dispatch' && inputs.dry_run)"
+        env:
+          POST_ID: ${{ inputs.post_id }}
+        run: |
+          if [ -n "$POST_ID" ]; then python tools/post_reel.py --id "$POST_ID"; else python tools/post_reel.py; fi
