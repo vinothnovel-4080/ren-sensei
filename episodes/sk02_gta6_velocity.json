@@ -22,7 +22,7 @@
      "fx": ["flash", "punch"], "move": ["C", "jump", ""],
      "caption": "*GTA 6* is finally out! No studying today!"},
 
-    {"speaker": "ren", "say": "Fine. Then we'll study... inside your game.", "pose": "smug", "scene": "game_hype", "hold": true,
+    {"speaker": "ren", "say": "Fine. Then we'll study... inside your game.", "pose": "sunglasses", "scene": "game_hype", "hold": true,
      "fx": ["punch", "speedlines"], "move": ["RS", "dash", ""],
      "caption": "Fine. Then we'll study... *INSIDE YOUR GAME.*"},
 
@@ -53,7 +53,7 @@
      "exam": ["Speed = distance / time", "(how fast)", "Velocity = displacement / time", "(how fast + which way)"],
      "caption": "Write *THIS* in your exam"},
 
-    {"speaker": "ren", "say": "Now go play. Comment zero if you got the lap question right!", "pose": "smug", "scene": "comment_word", "word": "ZERO",
+    {"speaker": "ren", "say": "Now go play. Comment zero if you got the lap question right!", "pose": "sunglasses", "scene": "comment_word", "word": "ZERO",
      "fx": ["punch"], "move": ["C", "hop", "hops"],
      "caption": "Got it right? Comment *ZERO*"}
   ]
