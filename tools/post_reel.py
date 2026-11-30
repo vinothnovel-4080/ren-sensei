@@ -120,7 +120,11 @@ def main():
             acct = graph("GET", os.environ["IG_USER_ID"].strip(), fields="username")
             print(f"\nToken OK. Will post as @{acct.get('username')}")
         else:
-            print("\nToken or IG_USER_ID not set: add both repository secrets.")
+            raise SystemExit("\nToken or IG_USER_ID not set: add both repository secrets.")
+        bad = [p["id"] for p in posts if p.get("approved") and now <= when(p) + datetime.timedelta(hours=LATE_HOURS)
+               and not reachable(urls(p)[0])]
+        if bad:
+            raise SystemExit(f"Video not reachable for {bad}: is GitHub Pages on?")
         return
     if "--id" in args:
         pid = args[args.index("--id") + 1]
