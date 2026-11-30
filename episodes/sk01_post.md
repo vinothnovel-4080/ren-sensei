@@ -21,9 +21,9 @@ Save this for result day 📌
 Follow @<account> for more Ren Sensei 🎓⚡
 ```
 
-## Hashtags (paste as first comment or at the end of the caption; keep it to 5-8)
+## Hashtags (Instagram allows max 5)
 ```
-#examresults #studentlife #boardexams #animeedit #relatable #studymemes #resultday #rensensei
+#examresults #studentlife #boardexams #relatable #animeedit
 ```
 
 ## Pinned comment (post it yourself right after publishing, then pin it)

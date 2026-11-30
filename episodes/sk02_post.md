@@ -26,9 +26,9 @@ Want more Ren Sensei between the daily puzzles? Tell us below!
 - **Account:** Puzzle Twister (post manually from the Instagram app; do not touch the Puzzle Twister repo or its automated posting).
 - **When:** Monday 30 Nov 2026, 7:30 pm India time, at least 3 hours away from that day's automated puzzle reel.
 
-## Hashtags (5-8)
+## Hashtags (Instagram allows max 5)
 ```
-#gta6 #physics #speedvsvelocity #class9 #studentlife #gamer #animeedit #rensensei
+#gta6 #physics #speedvsvelocity #studentlife #animeedit
 ```
 
 ## Pinned comment
