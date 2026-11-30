@@ -127,8 +127,10 @@ def main():
             raise SystemExit(f"Video not reachable for {bad}: is GitHub Pages on?")
         return
     if "--id" in args:
-        pid = args[args.index("--id") + 1]
-        todo = [p for p in posts if p["id"] == pid]
+        pid = args[args.index("--id") + 1].strip().lower()
+        todo = [p for p in posts if p["id"].lower() == pid]
+        if not todo:
+            raise SystemExit(f"No post with id '{pid}'. Ids in posts/schedule.json: {[p['id'] for p in posts]}")
     else:
         todo = [p for p in posts if when(p) <= now <= when(p) + datetime.timedelta(hours=LATE_HOURS)]
     todo = [p for p in todo if p.get("approved")]
